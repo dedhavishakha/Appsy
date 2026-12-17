@@ -8,6 +8,7 @@ import { gutter, space } from "@/lib/app-settings";
 import { ProductContext } from "@/lib/page-context";
 import { RELATED_PRODUCTS_QUERY, type RelatedProductsData } from "@/lib/queries";
 import { useStorefront } from "@/lib/storefront";
+import { useSectionPadding } from "@/lib/theme-style";
 
 type Settings = z.output<typeof relatedProducts.settings>;
 
@@ -15,6 +16,7 @@ const CARD_WIDTH = 158;
 
 // Shopify's recommendations for the product on screen, in a sideways row.
 export function RelatedProducts({ settings }: { settings: Settings }) {
+  const padding = useSectionPadding();
   const product = useContext(ProductContext);
   const intent = settings.intent === "complementary" ? "COMPLEMENTARY" : "RELATED";
   const { data } = useStorefront<RelatedProductsData>(
@@ -28,7 +30,7 @@ export function RelatedProducts({ settings }: { settings: Settings }) {
   if (products.length === 0) return null;
 
   return (
-    <View style={styles.section}>
+    <View style={padding}>
       <SectionHeader title={settings.heading || "You may also like"} />
       <FlatList
         horizontal
@@ -47,6 +49,5 @@ export function RelatedProducts({ settings }: { settings: Settings }) {
 }
 
 const styles = StyleSheet.create({
-  section: { paddingTop: space.xxl },
   row: { paddingHorizontal: gutter, gap: space.md },
 });

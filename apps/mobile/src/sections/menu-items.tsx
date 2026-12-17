@@ -5,7 +5,7 @@ import type { z } from "zod";
 import type { menuItems } from "@appsy/sections/manifests";
 import { PreviewNote } from "@/components/preview-note";
 import { Text } from "@/components/text";
-import { gutter, space, useSettings } from "@/lib/app-settings";
+import { gutter, space, useColors, useSettings } from "@/lib/app-settings";
 import { menuItemTarget, openMenuTarget } from "@/lib/links";
 import { BORDER, PRESSED, useMenuDrawer } from "@/lib/menu-drawer";
 import { MENU_QUERY, type MenuData, type MenuItemData } from "@/lib/queries";
@@ -41,14 +41,15 @@ function Branch({
   level: number;
   capitals: boolean;
 }) {
-  const { shop, theme } = useSettings();
+  const { shop } = useSettings();
+  const colors = useColors();
   const { close } = useMenuDrawer();
   const [open, setOpen] = useState<string | null>(null);
   const main = level === 0;
   const labelStyle = [
     main ? styles.label : styles.childLabel,
     main && capitals && styles.capitals,
-    { color: theme.colors.text },
+    { color: colors.text },
   ];
 
   return (
@@ -81,7 +82,7 @@ function Branch({
               style={({ pressed }) => [rowStyle, styles.parent, pressed && styles.pressed]}
             >
               <Text style={[labelStyle, styles.grow]}>{item.title}</Text>
-              <Ionicons name={expanded ? "remove" : "add"} size={18} color={theme.colors.text} />
+              <Ionicons name={expanded ? "remove" : "add"} size={18} color={colors.text} />
             </Pressable>
             {expanded && <Branch items={children} level={level + 1} capitals={capitals} />}
           </View>

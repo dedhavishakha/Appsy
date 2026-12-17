@@ -13,6 +13,7 @@ import {
   type CollectionTilesData,
 } from "@/lib/queries";
 import { useStorefront } from "@/lib/storefront";
+import { placeholderOn, useSectionPadding } from "@/lib/theme-style";
 
 type Settings = z.output<typeof collectionTiles.settings>;
 
@@ -20,6 +21,7 @@ const ROW_TILE_WIDTH = 96;
 const GRID_COLUMNS = 3;
 
 export function CollectionTiles({ settings }: { settings: Settings }) {
+  const padding = useSectionPadding();
   const { data } = useStorefront<CollectionTilesData>(
     ["collection-tiles", ...settings.collections],
     COLLECTION_TILES_QUERY,
@@ -33,7 +35,7 @@ export function CollectionTiles({ settings }: { settings: Settings }) {
   if (tiles.length === 0) return null;
 
   return (
-    <View style={styles.section}>
+    <View style={padding}>
       {settings.heading ? <SectionHeader title={settings.heading} /> : null}
       {settings.layout === "grid" ? (
         <View style={styles.grid}>
@@ -72,7 +74,9 @@ function Tile({ tile, shape }: { tile: CollectionTileData; shape: Settings["shap
       accessibilityLabel={tile.title}
       onPress={() => router.push(`/collections/${tile.handle}`)}
     >
-      <View style={[styles.image, { borderRadius: radius }]}>
+      <View
+        style={[styles.image, { borderRadius: radius, backgroundColor: placeholderOn(colors) }]}
+      >
         <Image
           source={imageUrl(image, 400)}
           alt={tile.image?.altText ?? tile.title}
@@ -89,11 +93,10 @@ function Tile({ tile, shape }: { tile: CollectionTileData; shape: Settings["shap
 }
 
 const styles = StyleSheet.create({
-  section: { paddingTop: space.xxl },
   list: { paddingHorizontal: gutter, gap: space.md },
   grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: gutter - space.sm / 2 },
   gridCell: { width: `${100 / GRID_COLUMNS}%`, padding: space.sm / 2, marginBottom: space.md },
-  image: { width: "100%", aspectRatio: 1, overflow: "hidden", backgroundColor: "#F5F3EF" },
+  image: { width: "100%", aspectRatio: 1, overflow: "hidden" },
   label: {
     marginTop: space.sm,
     fontSize: 11,

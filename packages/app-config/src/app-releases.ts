@@ -34,6 +34,11 @@ export const APP_RELEASES: readonly AppRelease[] = [
     change:
       "shopper sign-in with your store's Shopify customer accounts, and an Account tab with orders, addresses and profile",
   },
+  {
+    release: 4,
+    change:
+      "a Language row in the side menu, so shoppers see your products, menus and checkout in any language your store offers in Shopify; and the theme styles from App design (corners, product cards, picture shape, capitals, title size, spacing, logo position, header colour and section colour schemes)",
+  },
 ];
 
 // The release a build started now gets.

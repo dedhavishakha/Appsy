@@ -8,10 +8,12 @@ import { SectionHeader } from "@/components/section-header";
 import { gutter, space } from "@/lib/app-settings";
 import { PRODUCT_ROW_QUERY, type ProductRowData } from "@/lib/queries";
 import { useStorefront } from "@/lib/storefront";
+import { useCardStyle, useSectionPadding } from "@/lib/theme-style";
 
 const CARD_WIDTH = 158;
 
 export function ProductRow({ settings }: { settings: z.output<typeof productRow.settings> }) {
+  const padding = useSectionPadding();
   const { data, isLoading } = useStorefront<ProductRowData>(
     ["product-row", settings.collection, settings.count],
     PRODUCT_ROW_QUERY,
@@ -25,7 +27,7 @@ export function ProductRow({ settings }: { settings: z.output<typeof productRow.
   if (!collection || collection.products.nodes.length === 0) return null;
 
   return (
-    <View style={styles.section}>
+    <View style={padding}>
       <SectionHeader title={settings.heading || collection.title} />
       <FlatList
         horizontal
@@ -47,18 +49,20 @@ export function ProductRow({ settings }: { settings: z.output<typeof productRow.
 }
 
 function RowPlaceholder() {
+  const padding = useSectionPadding();
+  const { ratio, radius, placeholder } = useCardStyle();
+  const card = { height: CARD_WIDTH / ratio, borderRadius: radius, backgroundColor: placeholder };
   return (
-    <View style={[styles.section, styles.placeholder]}>
+    <View style={[padding, styles.placeholder]}>
       {[0, 1, 2].map((index) => (
-        <View key={index} style={styles.placeholderCard} />
+        <View key={index} style={[styles.placeholderCard, card]} />
       ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { paddingTop: space.xxl },
   list: { paddingHorizontal: gutter, gap: space.md },
   placeholder: { flexDirection: "row", gap: space.md, paddingHorizontal: gutter },
-  placeholderCard: { width: CARD_WIDTH, height: (CARD_WIDTH * 4) / 3, backgroundColor: "#F5F3EF" },
+  placeholderCard: { width: CARD_WIDTH },
 });

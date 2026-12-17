@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   ActionFunctionArgs,
   HeadersFunction,
@@ -14,23 +14,53 @@ import {
   MAX_SECTIONS_PER_PAGE,
   type AppDesign,
   type BlockInstance,
+  type ColorScheme,
   type DesignIssue,
   type PageName,
-  type PublishedSettings,
   type SectionInstance,
   type ThemePreset,
 } from "@appsy/app-config";
 import {
-  SettingControl,
-  summarize,
-  type SettingTools,
-} from "../components/setting-control";
+  applyTheme,
+  themeById,
+  themeOf,
+  type ApplyMode,
+  type ThemeFill,
+} from "@appsy/sections/themes";
+import type { SettingTools } from "../components/setting-control";
 import { SaveBar } from "../components/save-bar";
-import { Sortable } from "../components/sortable";
 import { ThemeSettings } from "../components/theme-settings";
 import { usePickImage } from "../components/use-pick-image";
+import { useDesignHistory } from "../components/editor/history";
+import { LAYOUT_CSS, useWideWindow } from "../components/editor/layout";
+import {
+  decodePath,
+  MENU_PATH,
+  PhonePreview,
+} from "../components/editor/phone-preview";
+import { RemoveDialog } from "../components/editor/remove-dialog";
+import {
+  SectionPicker,
+  SECTION_PICKER_ID,
+} from "../components/editor/section-picker";
+import {
+  SectionTree,
+  type Selection,
+  type Target,
+} from "../components/editor/section-tree";
+import { SettingsPanel } from "../components/editor/settings-panel";
+import {
+  ThemesPanel,
+  themeLocked,
+  type ThemeChoice,
+} from "../components/editor/themes-panel";
+import {
+  UseThemeDialog,
+  USE_THEME_DIALOG_ID,
+} from "../components/editor/use-theme-dialog";
 import { authenticate } from "../shopify.server";
 import { ensureShopSetup } from "../models/shop.server";
+import { planAccessOf } from "../models/plan-access.server";
 import { ensureStorefrontToken } from "../models/storefront-token.server";
 import {
   BLOCK_TYPES,
@@ -41,7 +71,7 @@ import {
   loadPreview,
   loadStatus,
   publishDraft,
-  saveDraft,
+  saveEditorDraft,
   SECTION_TYPES,
   type BlockType,
   type PreviewItem,
@@ -50,8 +80,10 @@ import {
 import { previewBuilt } from "../models/preview.server";
 
 // The full-screen editor, opened in Shopify's App window from Home and App design
-// (components/editor-window.tsx). Like Shopify's theme editor: pick a page, arrange its
-// sections and blocks on the left, change their settings, and watch the phone on the right.
+// (components/editor-window.tsx). Like Shopify's theme editor: pick a page in the toolbar,
+// arrange its sections on the left (each section's blocks fold away until it's opened),
+// change the selected one's settings on the right, and watch the phone in the middle.
+// Clicking a section in the phone selects it; undo and redo cover every change.
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session, scopes } = await authenticate.admin(request);
@@ -110,6 +142,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     menus,
     filesAccess,
     menusAccess,
+    // Which themes the store's plan can publish (the Themes tab marks the others).
+    access: planAccessOf(shop),
     previewBuilt: previewBuilt(),
   };
 };
@@ -145,7 +179,9 @@ export const action = async ({
       ],
     };
   }
-  const { issues } = await saveDraft(
+  // Only the pages and theme come from the editor, so Functionality changes made while it
+  // was open aren't undone.
+  const { issues } = await saveEditorDraft(
     shop.appProject.id,
     design,
     sessionToken?.sub ?? null,
@@ -184,12 +220,13 @@ const PAGES: { name: PageName; label: string }[] = [
   { name: "menu", label: "Menu" },
 ];
 
-type Selection = { sectionId: string; blockId?: string } | null;
-
 const SAVE_BAR_ID = "design-save-bar";
 
 // The product and collection that the Product and Collection pages show in the preview.
 type Samples = Record<"product" | "collection", PreviewItem | null>;
+
+// What themes fill their spots with when the store's products couldn't be read.
+const NO_FILL: ThemeFill = { products: [], collections: [] };
 
 function Editor() {
   const data = useLoaderData<typeof loader>();
@@ -197,14 +234,26 @@ function Editor() {
   const shopify = useAppBridge();
   const pickImage = usePickImage();
   const fetcher = useFetcher<typeof action>();
+  const wide = useWideWindow();
 
-  const [design, setDesign] = useState<AppDesign>(data.design);
+  const history = useDesignHistory<AppDesign>(data.design);
+  const design = history.present;
+  const change = history.change;
   const [initialJson] = useState(() => JSON.stringify(data.design));
   const [savedJson, setSavedJson] = useState(initialJson);
   const [page, setPage] = useState<PageName>("home");
-  // The left column shows the page's sections, or Theme settings.
-  const [view, setView] = useState<"page" | "theme">("page");
+  // The left column shows the page's sections, the themes, or Theme settings.
+  const [tab, setTab] = useState<"sections" | "themes" | "theme">("sections");
+  // The theme and style the phone is previewing from the Themes tab, and how much of it.
+  const [trying, setTrying] = useState<ThemeChoice | null>(null);
+  const [applyMode, setApplyMode] = useState<ApplyMode>("whole");
   const [selection, setSelection] = useState<Selection>(null);
+  // Sections whose blocks are showing in the list.
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // What the remove dialog is asking about.
+  const [removing, setRemoving] = useState<Target | null>(null);
+  // Whether clicking in the phone selects sections, as Shopify's preview inspector does.
+  const [inspecting, setInspecting] = useState(true);
   const [titles, setTitles] = useState<Record<string, string>>(
     data.collectionTitles,
   );
@@ -254,49 +303,134 @@ function Editor() {
   const publish = () => send("publish");
 
   const discard = () => {
-    setDesign(JSON.parse(savedJson) as AppDesign);
+    history.reset(JSON.parse(savedJson) as AppDesign);
     setSelection(null);
+    setTrying(null);
   };
+
+  // Keyboard shortcuts from Shopify's theme editor: Ctrl or ⌘ with S to save, Z to undo,
+  // and Y (or Shift+Z) to redo. While a field has the keyboard, Z and Y stay the field's own.
+  const shortcuts = useRef({
+    save,
+    dirty,
+    busy,
+    undo: history.undo,
+    redo: history.redo,
+  });
+  shortcuts.current = {
+    save,
+    dirty,
+    busy,
+    undo: history.undo,
+    redo: history.redo,
+  };
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      const current = shortcuts.current;
+      if (key === "s") {
+        event.preventDefault();
+        if (current.dirty && !current.busy) current.save();
+        return;
+      }
+      if (inField(event)) return;
+      if (key === "z" && !event.shiftKey) {
+        event.preventDefault();
+        current.undo();
+      } else if (key === "y" || (key === "z" && event.shiftKey)) {
+        event.preventDefault();
+        current.redo();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   const sections = design.pages[page].sections;
 
+  // `key` joins quick changes to the same thing into one undo step (history.ts).
   const updateSections = (
     update: (current: SectionInstance[]) => SectionInstance[],
+    key: string | null = null,
   ) =>
-    setDesign((current) => ({
-      ...current,
-      pages: {
-        ...current.pages,
-        [page]: { sections: update(current.pages[page].sections) },
-      },
-    }));
+    change(
+      (current) => ({
+        ...current,
+        pages: {
+          ...current.pages,
+          [page]: { sections: update(current.pages[page].sections) },
+        },
+      }),
+      key,
+    );
 
   const updateSection = (
     id: string,
     update: (section: SectionInstance) => SectionInstance,
+    key: string | null = null,
   ) =>
-    updateSections((current) =>
-      current.map((section) => (section.id === id ? update(section) : section)),
+    updateSections(
+      (current) =>
+        current.map((section) =>
+          section.id === id ? update(section) : section,
+        ),
+      key,
     );
 
   const updateBlocks = (
     sectionId: string,
     update: (blocks: BlockInstance[]) => BlockInstance[],
+    key: string | null = null,
   ) =>
-    updateSection(sectionId, (section) => ({
-      ...section,
-      blocks: update(section.blocks),
-    }));
+    updateSection(
+      sectionId,
+      (section) => ({ ...section, blocks: update(section.blocks) }),
+      key,
+    );
 
   const updateBlock = (
     sectionId: string,
     blockId: string,
     update: (block: BlockInstance) => BlockInstance,
+    key: string | null = null,
   ) =>
-    updateBlocks(sectionId, (blocks) =>
-      blocks.map((block) => (block.id === blockId ? update(block) : block)),
+    updateBlocks(
+      sectionId,
+      (blocks) =>
+        blocks.map((block) => (block.id === blockId ? update(block) : block)),
+      key,
     );
 
+  // Leaving the Themes tab stops its preview, so the phone shows the design again.
+  const showTab = (next: typeof tab) => {
+    setTab(next);
+    if (next !== "themes") setTrying(null);
+    if (next !== "sections") setSelection(null);
+  };
+
+  const select = (target: Selection) => {
+    setSelection(target);
+    if (target) {
+      setTab("sections");
+      setTrying(null);
+      setExpanded((current) =>
+        current.has(target.sectionId)
+          ? current
+          : new Set(current).add(target.sectionId),
+      );
+    }
+  };
+
+  const toggleExpanded = (sectionId: string) =>
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(sectionId)) next.delete(sectionId);
+      else next.add(sectionId);
+      return next;
+    });
+
+  // A new section goes after the selected one, or at the end of the page.
   const addSection = (type: SectionType) => {
     const section: SectionInstance = {
       id: crypto.randomUUID(),
@@ -321,8 +455,18 @@ function Editor() {
           : [];
       }),
     };
-    updateSections((current) => [...current, section]);
-    setSelection({ sectionId: section.id });
+    const after = selection?.sectionId;
+    updateSections((current) => {
+      const index = current.findIndex((candidate) => candidate.id === after);
+      return index === -1
+        ? [...current, section]
+        : [
+            ...current.slice(0, index + 1),
+            section,
+            ...current.slice(index + 1),
+          ];
+    });
+    select({ sectionId: section.id });
   };
 
   const addBlock = (sectionId: string, type: BlockType) => {
@@ -332,19 +476,48 @@ function Editor() {
       settings: structuredClone(type.defaults),
     };
     updateBlocks(sectionId, (blocks) => [...blocks, block]);
-    setSelection({ sectionId, blockId: block.id });
+    select({ sectionId, blockId: block.id });
   };
 
-  const removeSection = (id: string) => {
-    updateSections((current) => current.filter((section) => section.id !== id));
-    if (selection?.sectionId === id) setSelection(null);
-  };
+  const toggleHidden = ({ sectionId, blockId }: Target) =>
+    blockId
+      ? updateBlock(sectionId, blockId, (block) => ({
+          ...block,
+          hidden: !block.hidden,
+        }))
+      : updateSection(sectionId, (section) => ({
+          ...section,
+          hidden: !section.hidden,
+        }));
 
-  const removeBlock = (sectionId: string, blockId: string) => {
-    updateBlocks(sectionId, (blocks) =>
-      blocks.filter((block) => block.id !== blockId),
-    );
-    if (selection?.blockId === blockId) setSelection(null);
+  // The copy goes right after the original.
+  const duplicate = ({ sectionId, blockId }: Target) =>
+    blockId
+      ? updateBlocks(sectionId, (blocks) =>
+          blocks.flatMap((block) =>
+            block.id === blockId ? [block, copyBlock(block)] : [block],
+          ),
+        )
+      : updateSections((current) =>
+          current.flatMap((section) =>
+            section.id === sectionId
+              ? [section, copySection(section)]
+              : [section],
+          ),
+        );
+
+  const remove = ({ sectionId, blockId }: Target) => {
+    if (blockId) {
+      updateBlocks(sectionId, (blocks) =>
+        blocks.filter((block) => block.id !== blockId),
+      );
+      if (selection?.blockId === blockId) setSelection(null);
+    } else {
+      updateSections((current) =>
+        current.filter((section) => section.id !== sectionId),
+      );
+      if (selection?.sectionId === sectionId) setSelection(null);
+    }
   };
 
   // App Bridge's resource picker; returns the chosen collection IDs, or null if cancelled.
@@ -427,13 +600,16 @@ function Editor() {
 
   const switchPage = (next: PageName) => {
     setPage(next);
-    setView("page");
     setSelection(null);
   };
 
   const updateTheme = (
     update: (theme: AppDesign["theme"]) => AppDesign["theme"],
-  ) => setDesign((current) => ({ ...current, theme: update(current.theme) }));
+  ) =>
+    change(
+      (current) => ({ ...current, theme: update(current.theme) }),
+      "theme",
+    );
 
   // A style replaces the colours, fonts and buttons, so Shopify's toast offers Undo.
   const presetApplied = (preset: ThemePreset, previous: AppDesign["theme"]) =>
@@ -441,6 +617,67 @@ function Editor() {
       action: "Undo",
       onAction: () => updateTheme(() => previous),
     });
+
+  // A section's or block's package defaults, which a theme's settings go on top of.
+  const packageDefaults = (kind: "section" | "block", type: string) =>
+    kind === "section"
+      ? sectionTypes.find((candidate) => candidate.id === type)?.defaults
+      : blockTypes.find((candidate) => candidate.id === type)?.defaults;
+  const fill = preview?.fill ?? NO_FILL;
+  const tryingTheme = trying ? (themeById(trying.themeId) ?? null) : null;
+  const tryingStyle = tryingTheme
+    ? (tryingTheme.styles.find((style) => style.id === trying?.styleId) ??
+      tryingTheme.styles[0])
+    : null;
+  const currentTheme = themeOf(design);
+
+  // What the phone shows: the design, or the design with the theme being previewed.
+  const shown = useMemo(() => {
+    if (!tryingTheme || !tryingStyle) return design;
+    let next = 0;
+    return applyTheme(design, tryingTheme, tryingStyle.id, {
+      mode: applyMode,
+      fill,
+      newId: () => `preview-${next++}`,
+      defaults: packageDefaults,
+    });
+    // packageDefaults reads the loader's section types, which don't change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [design, tryingTheme, tryingStyle, applyMode, fill]);
+
+  // Use this theme in the dialog: one undo step, and Shopify's toast offers Undo too.
+  const useTheme = () => {
+    if (!tryingTheme || !tryingStyle) return;
+    const previous = design;
+    change((current) =>
+      applyTheme(current, tryingTheme, tryingStyle.id, {
+        mode: applyMode,
+        fill,
+        newId: () => crypto.randomUUID(),
+        defaults: packageDefaults,
+      }),
+    );
+    // The names of what the theme picked, for the settings that show them.
+    if (applyMode === "whole")
+      setTitles((known) => ({
+        ...known,
+        ...Object.fromEntries(
+          [...fill.collections, ...fill.products].map((item) => [
+            item.id,
+            item.title,
+          ]),
+        ),
+      }));
+    setTrying(null);
+    setSelection(null);
+    setExpanded(new Set());
+    shopify.toast.show(
+      applyMode === "whole"
+        ? `${tryingTheme.title} theme applied`
+        : `${tryingTheme.title} look applied`,
+      { action: "Undo", onAction: () => change(() => previous) },
+    );
+  };
 
   // The merchant tapped around in the preview: show that page's sections.
   const followPreview = (path: string) => {
@@ -461,11 +698,21 @@ function Editor() {
     if (page !== kind) switchPage(kind);
   };
 
+  // The merchant clicked a section in the phone: select it on whichever page has it.
+  const selectFromPreview = (sectionId: string) => {
+    const owner = PAGES.find(({ name }) =>
+      design.pages[name].sections.some((section) => section.id === sectionId),
+    );
+    if (!owner) return;
+    if (owner.name !== page) setPage(owner.name);
+    select({ sectionId });
+  };
+
   const previewSettings = useMemo(() => {
     if (!preview) return null;
     try {
       return buildPublishedSettings({
-        design,
+        design: shown,
         version: 1,
         publishedAt: new Date(),
         shop: preview.shop,
@@ -477,7 +724,7 @@ function Editor() {
       console.error("Phone preview:", error);
       return null;
     }
-  }, [design, preview]);
+  }, [shown, preview]);
 
   const pageInfo =
     PAGES.find((candidate) => candidate.name === page) ?? PAGES[0];
@@ -486,6 +733,10 @@ function Editor() {
   );
   // The product or collection the preview shows on those pages.
   const samplePage = page === "product" || page === "collection" ? page : null;
+  const sectionTitle = (type: string) =>
+    sectionTypes.find((candidate) => candidate.id === type)?.title ?? type;
+  const blockTitle = (type: string) =>
+    blockTypes.find((candidate) => candidate.id === type)?.title ?? type;
 
   const sectionIndex = selection
     ? sections.findIndex((section) => section.id === selection.sectionId)
@@ -528,6 +779,159 @@ function Editor() {
     ),
   );
 
+  // What's waiting in the remove dialog, by name.
+  const removingSection = removing
+    ? sections.find((section) => section.id === removing.sectionId)
+    : undefined;
+  const removingBlock = removing?.blockId
+    ? removingSection?.blocks.find((block) => block.id === removing.blockId)
+    : undefined;
+  const removingTitle = removingBlock
+    ? blockTitle(removingBlock.type)
+    : removingSection
+      ? sectionTitle(removingSection.type)
+      : null;
+
+  const settingsPanel = editing
+    ? (() => {
+        const sectionType = sectionTypes.find(
+          (type) => type.id === editing.type,
+        );
+        const blockType = selectedBlock
+          ? blockTypes.find((type) => type.id === selectedBlock.type)
+          : undefined;
+        const item = selectedBlock ?? editing;
+        const target: Target = {
+          sectionId: editing.id,
+          blockId: selectedBlock?.id,
+        };
+        const full = selectedBlock
+          ? editing.blocks.length >= MAX_BLOCKS_PER_SECTION
+          : sections.length >= MAX_SECTIONS_PER_PAGE;
+        const setSetting = (key: string, value: unknown) =>
+          selectedBlock
+            ? updateBlock(
+                editing.id,
+                selectedBlock.id,
+                (block) => ({
+                  ...block,
+                  settings: { ...block.settings, [key]: value },
+                }),
+                `${selectedBlock.id}:${key}`,
+              )
+            : updateSection(
+                editing.id,
+                (section) => ({
+                  ...section,
+                  settings: { ...section.settings, [key]: value },
+                }),
+                `${editing.id}:${key}`,
+              );
+        return (
+          <SettingsPanel
+            key={item.id}
+            title={
+              (selectedBlock ? blockType?.title : sectionType?.title) ??
+              item.type
+            }
+            context={
+              selectedBlock ? (sectionType?.title ?? editing.type) : null
+            }
+            kind={selectedBlock ? "block" : "section"}
+            itemId={item.id}
+            settings={item.settings}
+            hidden={item.hidden === true}
+            form={selectedBlock ? blockType?.form : sectionType?.form}
+            errors={fieldErrors}
+            tools={tools}
+            onChange={setSetting}
+            scheme={
+              selectedBlock
+                ? undefined
+                : {
+                    value: editing.scheme ?? "main",
+                    onChange: (scheme: ColorScheme) =>
+                      updateSection(editing.id, (section) => {
+                        const next: SectionInstance = { ...section, scheme };
+                        // Page colours are the default, so the key goes.
+                        if (scheme === "main") delete next.scheme;
+                        return next;
+                      }),
+                  }
+            }
+            onToggleHidden={() => toggleHidden(target)}
+            onDuplicate={full ? undefined : () => duplicate(target)}
+            onRemove={() => setRemoving(target)}
+            onBack={wide ? undefined : () => setSelection(null)}
+          />
+        );
+      })()
+    : null;
+
+  const sectionsView = (
+    <s-stack gap="small">
+      <s-heading>{pageInfo.label} page</s-heading>
+      {page === "home" && sections.length === 0 && (
+        <s-paragraph color="subdued">
+          This page is empty. Add a section to start.
+        </s-paragraph>
+      )}
+      {page === "menu" && (
+        <s-paragraph color="subdued">
+          The side menu opens from the ☰ button on your app&apos;s home screen.
+          It always ends with Privacy choices, where shoppers change their
+          usage-data answer.
+        </s-paragraph>
+      )}
+      {/* Phones draw an empty Product or Collection page from its template. */}
+      {samplePage && sections.every((section) => section.hidden) && (
+        <s-paragraph color="subdued">
+          With nothing showing on this page, your app uses the standard{" "}
+          {pageInfo.label} page.
+        </s-paragraph>
+      )}
+      <SectionTree
+        sections={sections}
+        sectionTypes={sectionTypes}
+        blockTypes={blockTypes}
+        titles={titles}
+        menus={data.menus}
+        selection={selection}
+        expanded={expanded}
+        onToggleExpanded={toggleExpanded}
+        onSelect={select}
+        onToggleHidden={toggleHidden}
+        onDuplicate={duplicate}
+        onRemove={setRemoving}
+        onMoveSection={(from, to) =>
+          updateSections((current) => moveTo(current, from, to))
+        }
+        onMoveBlock={(sectionId, from, to) =>
+          updateBlocks(sectionId, (current) => moveTo(current, from, to))
+        }
+        onAddBlock={addBlock}
+      />
+      <s-stack direction="inline">
+        <s-button
+          icon="plus"
+          commandFor={SECTION_PICKER_ID}
+          disabled={sections.length >= MAX_SECTIONS_PER_PAGE || undefined}
+        >
+          Add section
+        </s-button>
+      </s-stack>
+      <SectionPicker
+        sections={allowedSections}
+        heading={
+          selectedSection
+            ? `Adds after ${sectionTitle(selectedSection.type)}`
+            : `Adds at the end of the ${pageInfo.label} page`
+        }
+        onPick={addSection}
+      />
+    </s-stack>
+  );
+
   return (
     <s-page heading="App design" inlineSize="large">
       {/* `|| undefined` leaves the attribute off: React 18 would write disabled="false". */}
@@ -564,6 +968,22 @@ function Editor() {
         onSave={save}
         onDiscard={discard}
       />
+      <UseThemeDialog
+        theme={tryingTheme}
+        styleTitle={tryingStyle?.title ?? ""}
+        locked={tryingTheme ? themeLocked(tryingTheme, data.access) : false}
+        mode={applyMode}
+        onModeChange={setApplyMode}
+        onConfirm={useTheme}
+      />
+      <RemoveDialog
+        title={removingTitle}
+        kind={removing?.blockId ? "block" : "section"}
+        onConfirm={() => {
+          if (removing) remove(removing);
+          setRemoving(null);
+        }}
+      />
 
       <s-stack gap="base">
         {issues.length > 0 && (
@@ -592,393 +1012,114 @@ function Editor() {
           </s-banner>
         )}
 
+        {/* The toolbar: which page, where things stand, undo and redo, and the preview's
+            select tool. While there are unsaved changes, Shopify's save bar covers the
+            title bar, so the status line says what to press. */}
+        <s-section padding="base">
+          <s-grid
+            gridTemplateColumns="minmax(160px, 220px) 1fr auto"
+            gap="base"
+            alignItems="center"
+          >
+            <s-select
+              label="Page"
+              labelAccessibilityVisibility="exclusive"
+              value={page}
+              onChange={(event) =>
+                switchPage(event.currentTarget.value as PageName)
+              }
+            >
+              {PAGES.map((candidate) => (
+                <s-option key={candidate.name} value={candidate.name}>
+                  {`${candidate.label} page`}
+                </s-option>
+              ))}
+            </s-select>
+            <s-text color="subdued">
+              {dirty
+                ? "Unsaved changes. Press Save at the top, then Publish to send them to your app."
+                : status.hasDraft
+                  ? "Saved. Press Publish to send these changes to your app."
+                  : "Your app shows this design."}
+            </s-text>
+            <s-stack direction="inline" gap="small-200" alignItems="center">
+              <s-button
+                variant="tertiary"
+                icon="undo"
+                accessibilityLabel="Undo (Ctrl+Z)"
+                disabled={!history.canUndo || undefined}
+                onClick={history.undo}
+              />
+              <s-button
+                variant="tertiary"
+                icon="redo"
+                accessibilityLabel="Redo (Ctrl+Y)"
+                disabled={!history.canRedo || undefined}
+                onClick={history.redo}
+              />
+              <s-press-button
+                icon="cursor"
+                pressed={inspecting}
+                accessibilityLabel="Select sections by clicking them in the preview"
+                onClick={() => setInspecting((current) => !current)}
+              >
+                Select
+              </s-press-button>
+            </s-stack>
+          </s-grid>
+        </s-section>
+
         <style>{LAYOUT_CSS}</style>
         <div className="appsy-editor">
-          <div>
-            <s-stack gap="base">
-              <s-section padding="base">
-                <s-stack gap="small">
-                  <s-select
-                    label="Page"
-                    value={page}
-                    onChange={(event) =>
-                      switchPage(event.currentTarget.value as PageName)
-                    }
-                  >
-                    {PAGES.map((candidate) => (
-                      <s-option key={candidate.name} value={candidate.name}>
-                        {candidate.label}
-                      </s-option>
-                    ))}
-                  </s-select>
-                  {/* While there are unsaved changes, Shopify's save bar covers the title bar. */}
-                  <s-text color="subdued">
-                    {dirty
-                      ? "Unsaved changes. Press Save at the top, then Publish to send them to your app."
-                      : status.hasDraft
-                        ? "Saved. Press Publish to send these changes to your app."
-                        : "Your app shows this design."}
-                  </s-text>
-                  {view === "page" && (
-                    <s-stack direction="inline">
-                      <s-button
-                        icon="paint-brush-flat"
-                        onClick={() => {
-                          setSelection(null);
-                          setView("theme");
-                        }}
-                      >
-                        Theme settings
-                      </s-button>
-                    </s-stack>
+          <div className="appsy-editor__side">
+            <s-section padding="base">
+              {!wide && settingsPanel ? (
+                settingsPanel
+              ) : (
+                <s-stack gap="base">
+                  {/* A plain row, not s-button-group: a group decides itself which buttons
+                      fit and hid Themes and Theme settings in this narrow column. */}
+                  <s-stack direction="inline" gap="small-200">
+                    <s-button
+                      variant={tab === "sections" ? "secondary" : "tertiary"}
+                      onClick={() => showTab("sections")}
+                    >
+                      Sections
+                    </s-button>
+                    <s-button
+                      variant={tab === "themes" ? "secondary" : "tertiary"}
+                      onClick={() => showTab("themes")}
+                    >
+                      Themes
+                    </s-button>
+                    <s-button
+                      variant={tab === "theme" ? "secondary" : "tertiary"}
+                      onClick={() => showTab("theme")}
+                    >
+                      Theme settings
+                    </s-button>
+                  </s-stack>
+                  {tab === "themes" ? (
+                    <ThemesPanel
+                      current={currentTheme}
+                      access={data.access}
+                      trying={trying}
+                      onTry={setTrying}
+                    />
+                  ) : tab === "theme" ? (
+                    <ThemeSettings
+                      theme={design.theme}
+                      errors={themeErrors}
+                      tools={tools}
+                      onChange={updateTheme}
+                      onPresetApplied={presetApplied}
+                    />
+                  ) : (
+                    sectionsView
                   )}
                 </s-stack>
-              </s-section>
-
-              <s-section>
-                {view === "theme" ? (
-                  <ThemeSettings
-                    theme={design.theme}
-                    errors={themeErrors}
-                    tools={tools}
-                    backLabel={`Back to the ${pageInfo.label} page`}
-                    onBack={() => setView("page")}
-                    onChange={updateTheme}
-                    onPresetApplied={presetApplied}
-                  />
-                ) : editing ? (
-                  (() => {
-                    const sectionType = sectionTypes.find(
-                      (type) => type.id === editing.type,
-                    );
-                    const blockType = selectedBlock
-                      ? blockTypes.find(
-                          (type) => type.id === selectedBlock.type,
-                        )
-                      : undefined;
-                    const item = selectedBlock ?? editing;
-                    const form = selectedBlock
-                      ? blockType?.form
-                      : sectionType?.form;
-                    const kind = selectedBlock ? "block" : "section";
-                    const fields = Object.entries(form?.properties ?? {});
-                    const setSetting = (key: string, value: unknown) =>
-                      selectedBlock
-                        ? updateBlock(
-                            editing.id,
-                            selectedBlock.id,
-                            (block) => ({
-                              ...block,
-                              settings: { ...block.settings, [key]: value },
-                            }),
-                          )
-                        : updateSection(editing.id, (section) => ({
-                            ...section,
-                            settings: { ...section.settings, [key]: value },
-                          }));
-                    const toggleHidden = () =>
-                      selectedBlock
-                        ? updateBlock(
-                            editing.id,
-                            selectedBlock.id,
-                            (block) => ({
-                              ...block,
-                              hidden: !block.hidden,
-                            }),
-                          )
-                        : updateSection(editing.id, (section) => ({
-                            ...section,
-                            hidden: !section.hidden,
-                          }));
-                    return (
-                      <s-stack gap="base">
-                        <s-grid
-                          gridTemplateColumns="auto 1fr"
-                          gap="small"
-                          alignItems="center"
-                        >
-                          <s-button
-                            variant="tertiary"
-                            icon="arrow-left"
-                            accessibilityLabel={`Back to the ${pageInfo.label} page`}
-                            onClick={() => setSelection(null)}
-                          />
-                          <s-stack gap="none">
-                            <s-heading>
-                              {(selectedBlock
-                                ? blockType?.title
-                                : sectionType?.title) ?? item.type}
-                            </s-heading>
-                            {selectedBlock && (
-                              <s-text color="subdued">
-                                In {sectionType?.title ?? editing.type}
-                              </s-text>
-                            )}
-                          </s-stack>
-                        </s-grid>
-                        {item.hidden && (
-                          <s-banner tone="info">
-                            Hidden: customers don&apos;t see this {kind}.
-                          </s-banner>
-                        )}
-                        {fields.length === 0 && (
-                          <s-paragraph color="subdued">
-                            This {kind} has no settings.
-                          </s-paragraph>
-                        )}
-                        {fields.map(([key, field]) => (
-                          <SettingControl
-                            key={`${item.id}-${key}`}
-                            field={field}
-                            value={item.settings[key]}
-                            error={fieldErrors[key]}
-                            tools={tools}
-                            onChange={(value) => setSetting(key, value)}
-                          />
-                        ))}
-                        <s-divider />
-                        <s-stack direction="inline" gap="small">
-                          <s-button
-                            icon={item.hidden ? "view" : "hide"}
-                            onClick={toggleHidden}
-                          >
-                            {item.hidden ? `Show ${kind}` : `Hide ${kind}`}
-                          </s-button>
-                          <s-button
-                            icon="delete"
-                            tone="critical"
-                            onClick={() =>
-                              selectedBlock
-                                ? removeBlock(editing.id, selectedBlock.id)
-                                : removeSection(editing.id)
-                            }
-                          >
-                            {`Remove ${kind}`}
-                          </s-button>
-                        </s-stack>
-                      </s-stack>
-                    );
-                  })()
-                ) : (
-                  <s-stack gap="small">
-                    <s-heading>{pageInfo.label} page</s-heading>
-                    {page === "home" && sections.length === 0 && (
-                      <s-paragraph color="subdued">
-                        This page is empty. Add a section to start.
-                      </s-paragraph>
-                    )}
-                    {page === "menu" && (
-                      <s-paragraph color="subdued">
-                        The side menu opens from the ☰ button on your
-                        app&apos;s home screen. It always ends with Privacy
-                        choices, where shoppers change their usage-data answer.
-                      </s-paragraph>
-                    )}
-                    {/* Phones draw an empty Product or Collection page from its template. */}
-                    {samplePage &&
-                      sections.every((section) => section.hidden) && (
-                        <s-paragraph color="subdued">
-                          With nothing showing on this page, your app uses the
-                          standard {pageInfo.label} page.
-                        </s-paragraph>
-                      )}
-                    <Sortable
-                      items={sections}
-                      keyOf={(item) => item.id}
-                      label={(item) =>
-                        `Drag to move ${sectionTypes.find((candidate) => candidate.id === item.type)?.title ?? item.type}`
-                      }
-                      onMove={(from, to) =>
-                        updateSections((current) => moveTo(current, from, to))
-                      }
-                    >
-                      {(section, handle) => {
-                        const type = sectionTypes.find(
-                          (candidate) => candidate.id === section.type,
-                        );
-                        const title = type?.title ?? section.type;
-                        const accepted = blockTypes.filter((blockType) =>
-                          type?.acceptsBlocks.includes(blockType.id),
-                        );
-                        return (
-                          <s-stack key={section.id} gap="small-200">
-                            <TreeRow
-                              id={`section-${section.id}`}
-                              handle={handle}
-                              title={title}
-                              subtitle={summarize(
-                                type?.form,
-                                section.settings,
-                                titles,
-                                data.menus,
-                              )}
-                              hidden={section.hidden === true}
-                              onEdit={() =>
-                                setSelection({ sectionId: section.id })
-                              }
-                              onToggleHidden={() =>
-                                updateSection(section.id, (current) => ({
-                                  ...current,
-                                  hidden: !current.hidden,
-                                }))
-                              }
-                              onDuplicate={
-                                sections.length < MAX_SECTIONS_PER_PAGE
-                                  ? () =>
-                                      updateSections((current) =>
-                                        current.flatMap((candidate) =>
-                                          candidate.id === section.id
-                                            ? [
-                                                candidate,
-                                                copySection(candidate),
-                                              ]
-                                            : [candidate],
-                                        ),
-                                      )
-                                  : undefined
-                              }
-                              onRemove={() => removeSection(section.id)}
-                            />
-                            {(section.blocks.length > 0 ||
-                              accepted.length > 0) && (
-                              <s-box paddingInlineStart="large">
-                                <s-stack gap="small-200">
-                                  <Sortable
-                                    items={section.blocks}
-                                    keyOf={(item) => item.id}
-                                    label={(item) =>
-                                      `Drag to move ${blockTypes.find((candidate) => candidate.id === item.type)?.title ?? item.type}`
-                                    }
-                                    onMove={(from, to) =>
-                                      updateBlocks(section.id, (current) =>
-                                        moveTo(current, from, to),
-                                      )
-                                    }
-                                  >
-                                    {(block, blockHandle) => {
-                                      const blockType = blockTypes.find(
-                                        (candidate) =>
-                                          candidate.id === block.type,
-                                      );
-                                      const blockTitle =
-                                        blockType?.title ?? block.type;
-                                      const full =
-                                        section.blocks.length >=
-                                        MAX_BLOCKS_PER_SECTION;
-                                      return (
-                                        <TreeRow
-                                          id={`block-${block.id}`}
-                                          handle={blockHandle}
-                                          title={blockTitle}
-                                          subtitle={summarize(
-                                            blockType?.form,
-                                            block.settings,
-                                            titles,
-                                            data.menus,
-                                          )}
-                                          hidden={block.hidden === true}
-                                          onEdit={() =>
-                                            setSelection({
-                                              sectionId: section.id,
-                                              blockId: block.id,
-                                            })
-                                          }
-                                          onToggleHidden={() =>
-                                            updateBlock(
-                                              section.id,
-                                              block.id,
-                                              (current) => ({
-                                                ...current,
-                                                hidden: !current.hidden,
-                                              }),
-                                            )
-                                          }
-                                          onDuplicate={
-                                            full
-                                              ? undefined
-                                              : () =>
-                                                  updateBlocks(
-                                                    section.id,
-                                                    (current) =>
-                                                      current.flatMap(
-                                                        (candidate) =>
-                                                          candidate.id ===
-                                                          block.id
-                                                            ? [
-                                                                candidate,
-                                                                copyBlock(
-                                                                  candidate,
-                                                                ),
-                                                              ]
-                                                            : [candidate],
-                                                      ),
-                                                  )
-                                          }
-                                          onRemove={() =>
-                                            removeBlock(section.id, block.id)
-                                          }
-                                        />
-                                      );
-                                    }}
-                                  </Sortable>
-                                  {accepted.length > 0 && (
-                                    <>
-                                      <s-button
-                                        variant="tertiary"
-                                        icon="plus"
-                                        commandFor={`add-block-${section.id}`}
-                                        disabled={
-                                          section.blocks.length >=
-                                          MAX_BLOCKS_PER_SECTION
-                                        }
-                                      >
-                                        Add block
-                                      </s-button>
-                                      <s-menu
-                                        id={`add-block-${section.id}`}
-                                        accessibilityLabel={`Blocks for ${title}`}
-                                      >
-                                        {accepted.map((blockType) => (
-                                          <s-button
-                                            key={blockType.id}
-                                            onClick={() =>
-                                              addBlock(section.id, blockType)
-                                            }
-                                          >
-                                            {blockType.title}
-                                          </s-button>
-                                        ))}
-                                      </s-menu>
-                                    </>
-                                  )}
-                                </s-stack>
-                              </s-box>
-                            )}
-                          </s-stack>
-                        );
-                      }}
-                    </Sortable>
-                    <s-button
-                      icon="plus"
-                      commandFor="add-section"
-                      disabled={sections.length >= MAX_SECTIONS_PER_PAGE}
-                    >
-                      Add section
-                    </s-button>
-                    <s-menu id="add-section" accessibilityLabel="Sections">
-                      {allowedSections.map((type) => (
-                        <s-button
-                          key={type.id}
-                          onClick={() => addSection(type)}
-                        >
-                          {type.title}
-                        </s-button>
-                      ))}
-                    </s-menu>
-                  </s-stack>
-                )}
-              </s-section>
-            </s-stack>
+              )}
+            </s-section>
           </div>
 
           <div className="appsy-editor__preview">
@@ -1013,6 +1154,49 @@ function Editor() {
                 </s-paragraph>
               </s-banner>
             )}
+            {/* The banner only says what's showing: Shopify's banner takes at most two
+                secondary buttons, so the main Use this theme button sits below it. */}
+            {tryingTheme && tryingStyle && (
+              <s-stack gap="small">
+                <s-banner
+                  tone="info"
+                  heading={`Previewing ${tryingTheme.title}, ${tryingStyle.title} style`}
+                >
+                  <s-paragraph>
+                    {fill.products.length > 0
+                      ? "With your own products and collections. Nothing has changed yet."
+                      : "Nothing has changed yet. Once your app has products, they fill the theme's spots."}
+                  </s-paragraph>
+                </s-banner>
+                <s-stack direction="inline" gap="small-200" alignItems="center">
+                  <s-text color="subdued">Show:</s-text>
+                  <s-button
+                    variant={applyMode === "whole" ? "secondary" : "tertiary"}
+                    onClick={() => setApplyMode("whole")}
+                  >
+                    Whole theme
+                  </s-button>
+                  <s-button
+                    variant={applyMode === "look" ? "secondary" : "tertiary"}
+                    onClick={() => setApplyMode("look")}
+                  >
+                    Only the look
+                  </s-button>
+                </s-stack>
+                <s-stack direction="inline" gap="small-200">
+                  <s-button
+                    variant="primary"
+                    commandFor={USE_THEME_DIALOG_ID}
+                    command="--show"
+                  >
+                    Use this theme
+                  </s-button>
+                  <s-button onClick={() => setTrying(null)}>
+                    Stop previewing
+                  </s-button>
+                </s-stack>
+              </s-stack>
+            )}
             {preview && samplePage && (
               <s-stack direction="inline" gap="small" alignItems="center">
                 <s-text color="subdued">
@@ -1038,270 +1222,49 @@ function Editor() {
               <PhonePreview
                 settings={previewSettings}
                 path={pagePath(page, samples)}
-                background={design.theme.colors.background}
+                background={shown.theme.colors.background}
+                inspecting={inspecting && !trying}
+                selectedSectionId={editing?.id ?? null}
                 onLocation={followPreview}
+                onSelect={selectFromPreview}
               />
             )}
           </div>
+
+          {wide && (
+            <div className="appsy-editor__side">
+              <s-section padding="base">
+                {settingsPanel ?? (
+                  <s-stack gap="small">
+                    <s-heading>Settings</s-heading>
+                    <s-paragraph color="subdued">
+                      Select a section or block on the left, or click a section
+                      in the preview, to change its settings here.
+                    </s-paragraph>
+                  </s-stack>
+                )}
+              </s-section>
+            </div>
+          )}
         </div>
       </s-stack>
     </s-page>
   );
 }
 
-// One section or block in the page's list: drag it by its handle, open its settings, hide
-// it, or use the menu.
-function TreeRow({
-  id,
-  handle,
-  title,
-  subtitle,
-  hidden,
-  onEdit,
-  onToggleHidden,
-  onDuplicate,
-  onRemove,
-}: {
-  id: string;
-  handle: ReactNode;
-  title: string;
-  subtitle: string | null;
-  hidden: boolean;
-  onEdit: () => void;
-  onToggleHidden: () => void;
-  onDuplicate?: () => void;
-  onRemove: () => void;
-}) {
-  const menuId = `${id}-actions`;
-  return (
-    <s-box padding="small" border="base" borderRadius="base">
-      <s-grid
-        gridTemplateColumns="auto 1fr auto auto"
-        gap="small-200"
-        alignItems="center"
-      >
-        {handle}
-        <s-clickable onClick={onEdit} accessibilityLabel={`Edit ${title}`}>
-          <s-stack gap="none">
-            <s-text type="strong" color={hidden ? "subdued" : "base"}>
-              {title}
-            </s-text>
-            {subtitle && <s-text color="subdued">{subtitle}</s-text>}
-          </s-stack>
-        </s-clickable>
-        <s-button
-          variant="tertiary"
-          icon={hidden ? "hide" : "view"}
-          accessibilityLabel={hidden ? `Show ${title}` : `Hide ${title}`}
-          onClick={onToggleHidden}
-        />
-        <s-button
-          variant="tertiary"
-          icon="menu-horizontal"
-          accessibilityLabel={`More actions for ${title}`}
-          commandFor={menuId}
-        />
-      </s-grid>
-      <s-menu id={menuId} accessibilityLabel={`${title} actions`}>
-        <s-button
-          icon="duplicate"
-          disabled={!onDuplicate}
-          onClick={onDuplicate}
-        >
-          Duplicate
-        </s-button>
-        <s-button icon="delete" tone="critical" onClick={onRemove}>
-          Remove
-        </s-button>
-      </s-menu>
-    </s-box>
-  );
+// Whether a key press is meant for a text field, where Ctrl+Z undoes typing.
+function inField(event: KeyboardEvent) {
+  return event
+    .composedPath()
+    .some(
+      (target) =>
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable),
+    );
 }
-
-// Two columns on wide windows: the settings scroll with the page while the phone stays in
-// view (sticky). One column on narrow ones.
-const STICKY_TOP = 16;
-const LAYOUT_CSS = `
-  .appsy-editor { display: grid; gap: 16px; align-items: start; }
-  .appsy-editor__preview { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-  @media (min-width: 880px) {
-    .appsy-editor { grid-template-columns: minmax(320px, 380px) minmax(0, 1fr); }
-    .appsy-editor__preview { position: sticky; top: ${STICKY_TOP}px; }
-  }
-`;
-
-// A real phone's screen in CSS pixels (iPhone 15), drawn inside a bezel and scaled to the
-// window's height, so the app lays out exactly as it does on a phone.
-const SCREEN = { width: 390, height: 844 };
-const BEZEL = 12;
-const FRAME = {
-  width: SCREEN.width + BEZEL * 2,
-  height: SCREEN.height + BEZEL * 2,
-};
-const BOTTOM_GAP = 16;
-
-// The phone frame: the phone app's web build in preview mode (routes/preview.$.tsx), sent
-// the unsaved design as it changes (apps/mobile/src/app/_layout.tsx). Same origin only.
-function PhonePreview({
-  settings,
-  path,
-  background,
-  onLocation,
-}: {
-  settings: PublishedSettings | null;
-  path: string | null;
-  background: string;
-  onLocation: (path: string) => void;
-}) {
-  const holder = useRef<HTMLDivElement>(null);
-  const frame = useRef<HTMLIFrameElement>(null);
-  // The page the phone shows, and the one it was last asked to open.
-  const location = useRef<string | null>(null);
-  const requested = useRef<string | null>(null);
-  const follow = useRef(onLocation);
-  follow.current = onLocation;
-  // Goes up each time the phone app (re)loads and says it's ready.
-  const [connection, setConnection] = useState(0);
-  // The phone is added only once the listener below is on. Otherwise the server-rendered
-  // page starts loading it before this code runs, and its "ready" is missed.
-  const [listening, setListening] = useState(false);
-  const [scale, setScale] = useState(0.7);
-
-  useEffect(() => {
-    const element = holder.current;
-    const column = element?.parentElement;
-    if (!element || !column) return;
-    const fit = () => {
-      // As tall as the window allows below the notes above the phone, so the whole phone
-      // stays in view while it's sticky.
-      const above =
-        element.getBoundingClientRect().top -
-        column.getBoundingClientRect().top;
-      const byHeight =
-        (window.innerHeight - STICKY_TOP - above - BOTTOM_GAP) / FRAME.height;
-      const byWidth = column.clientWidth / FRAME.width;
-      setScale(Math.max(0.5, Math.min(1, byHeight, byWidth)));
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(column);
-    window.addEventListener("resize", fit);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", fit);
-    };
-  }, []);
-
-  useEffect(() => {
-    const onMessage = (event: MessageEvent) => {
-      if (event.origin !== window.location.origin) return;
-      if (event.source !== frame.current?.contentWindow) return;
-      const message = event.data as {
-        source?: unknown;
-        type?: unknown;
-        path?: unknown;
-      } | null;
-      if (message?.source !== "appsy-preview") return;
-      if (message.type === "ready") {
-        location.current = null;
-        requested.current = null;
-        setConnection((count) => count + 1);
-      } else if (
-        message.type === "location" &&
-        typeof message.path === "string"
-      ) {
-        location.current = message.path;
-        // Pages passed on the way to the one the editor asked for don't count.
-        if (requested.current !== null) {
-          if (samePath(message.path, requested.current))
-            requested.current = null;
-          return;
-        }
-        follow.current(message.path);
-      }
-    };
-    window.addEventListener("message", onMessage);
-    setListening(true);
-    return () => window.removeEventListener("message", onMessage);
-  }, []);
-
-  useEffect(() => {
-    if (connection > 0 && settings)
-      send(frame.current, { type: "design", settings });
-  }, [connection, settings]);
-
-  useEffect(() => {
-    if (connection === 0 || !path) return;
-    if (location.current !== null && samePath(location.current, path)) return;
-    requested.current = path;
-    send(frame.current, { type: "navigate", path });
-  }, [connection, path]);
-
-  return (
-    <div
-      ref={holder}
-      style={{ width: FRAME.width * scale, height: FRAME.height * scale }}
-    >
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          boxSizing: "border-box",
-          width: FRAME.width,
-          height: FRAME.height,
-          transform: `scale(${scale})`,
-          transformOrigin: "top left",
-          border: `${BEZEL}px solid #1f2124`,
-          borderRadius: 60,
-          overflow: "hidden",
-          background,
-          boxShadow: "0 12px 32px rgba(0, 0, 0, 0.18)",
-        }}
-      >
-        {/* The status bar's place, with the camera cut-out, as on a real phone. */}
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            height: 44,
-            flexShrink: 0,
-          }}
-        >
-          <div
-            style={{
-              width: 110,
-              height: 30,
-              borderRadius: 15,
-              background: "#1f2124",
-            }}
-          />
-        </div>
-        {listening && (
-          <iframe
-            ref={frame}
-            title="Phone preview"
-            src="/preview/?preview=1"
-            style={{ flex: 1, width: "100%", border: 0, display: "block" }}
-          />
-        )}
-      </div>
-    </div>
-  );
-}
-
-function send(
-  frame: HTMLIFrameElement | null,
-  message: Record<string, unknown>,
-) {
-  frame?.contentWindow?.postMessage(
-    { source: "appsy-editor", ...message },
-    window.location.origin,
-  );
-}
-
-// Not a real screen: the phone shows Home with its side menu open (apps/mobile/src/app/_layout.tsx).
-const MENU_PATH = "/menu";
 
 // The phone app's address for a page in the editor, or null when there's nothing to show.
 function pagePath(page: PageName, samples: Samples): string | null {
@@ -1310,18 +1273,6 @@ function pagePath(page: PageName, samples: Samples): string | null {
   const item = samples[page];
   if (!item) return null;
   return `/${page === "product" ? "products" : "collections"}/${encodeURIComponent(item.handle)}`;
-}
-
-function samePath(a: string, b: string) {
-  return decodePath(a) === decodePath(b);
-}
-
-function decodePath(path: string) {
-  try {
-    return decodeURIComponent(path);
-  } catch {
-    return path;
-  }
 }
 
 function moveTo<T>(items: T[], from: number, to: number): T[] {

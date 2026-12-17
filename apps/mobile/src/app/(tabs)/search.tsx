@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
@@ -30,6 +31,7 @@ import {
 import { useRecentSearches } from "@/lib/recent-searches";
 import { emptyFilters, searchSorts, toProductFilters, type FilterState } from "@/lib/sort";
 import { useStorefront, useStorefrontPages } from "@/lib/storefront";
+import { placeholderOn, statusBarStyleOn } from "@/lib/theme-style";
 
 const PAGE_SIZE = 24;
 
@@ -48,6 +50,8 @@ function useDebounced<T>(value: T, delay = 250) {
 // header's search button without a Search tab, it has a back arrow and the keyboard ready.
 export default function SearchScreen() {
   const colors = useColors();
+  // Search draws its own bar in the page's colours, under a status bar set for the header.
+  const focused = useIsFocused();
   const isTab = useSettings().navigation.tabs.includes("search");
   const { track } = useAnalytics();
   const money = useMoney();
@@ -112,6 +116,7 @@ export default function SearchScreen() {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top, backgroundColor: colors.background }]}>
+      {focused && <StatusBar style={statusBarStyleOn(colors.background)} />}
       <View style={[styles.bar, isTab && styles.tabBar]}>
         {!isTab && (
           <Pressable
@@ -208,7 +213,7 @@ export default function SearchScreen() {
                 source={imageUrl(product.featuredImage?.url, 120)}
                 alt={product.featuredImage?.altText ?? product.title}
                 contentFit="cover"
-                style={styles.thumb}
+                style={[styles.thumb, { backgroundColor: placeholderOn(colors) }]}
               />
               <View style={styles.rowText}>
                 <Text style={[styles.productTitle, { color: colors.text }]} numberOfLines={2}>
@@ -303,7 +308,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: gutter,
     paddingVertical: space.sm,
   },
-  thumb: { width: 48, height: 64, backgroundColor: "#F5F3EF" },
+  thumb: { width: 48, height: 64 },
   productTitle: { fontSize: 13 },
   price: { fontSize: 13, fontWeight: "500" },
   seeAll: { fontSize: 14, fontWeight: "600" },

@@ -10,12 +10,14 @@ import { SectionHeader } from "@/components/section-header";
 import { Text } from "@/components/text";
 import { gutter, space, useColors } from "@/lib/app-settings";
 import { imageUrl } from "@/lib/format";
+import { useSectionPadding } from "@/lib/theme-style";
 
 type Settings = z.output<typeof multiColumn.settings>;
 type ColumnSettings = z.output<typeof column.settings>;
 
 // Columns of pictures and text: two per row, one per row, or a sideways-scrolling row.
 export function MultiColumn({ settings, blocks }: { settings: Settings; blocks: BlockInstance[] }) {
+  const padding = useSectionPadding();
   const { width } = useWindowDimensions();
   const columns = readBlocks(blocks, column);
   if (columns.length === 0) return null;
@@ -24,7 +26,7 @@ export function MultiColumn({ settings, blocks }: { settings: Settings; blocks: 
   if (settings.layout === "scroll") {
     const itemWidth = Math.round(width * 0.62);
     return (
-      <View style={styles.section}>
+      <View style={padding}>
         {header}
         <FlatList
           horizontal
@@ -43,7 +45,7 @@ export function MultiColumn({ settings, blocks }: { settings: Settings; blocks: 
   const perRow = settings.layout === "grid" ? 2 : 1;
   const itemWidth = (width - gutter * 2 - space.md * (perRow - 1)) / perRow;
   return (
-    <View style={styles.section}>
+    <View style={padding}>
       {header}
       <View style={styles.grid}>
         {columns.map((item) => (
@@ -83,7 +85,6 @@ function Column({ item, width }: { item: ColumnSettings; width: number }) {
 }
 
 const styles = StyleSheet.create({
-  section: { paddingTop: space.xxl },
   row: { paddingHorizontal: gutter, gap: space.md },
   grid: {
     flexDirection: "row",

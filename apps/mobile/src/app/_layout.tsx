@@ -8,8 +8,10 @@ import { publishedSettingsSchema, type PublishedSettings } from "@appsy/app-conf
 import { AccountProvider } from "@/components/account-provider";
 import { AnalyticsProvider } from "@/components/analytics-provider";
 import { BagButton } from "@/components/bag-button";
+import { InHeader } from "@/components/color-scope";
 import { CountryProvider } from "@/components/country-provider";
 import { CurrencyProvider } from "@/components/currency-provider";
+import { LanguageProvider } from "@/components/language-provider";
 import { MenuDrawerProvider } from "@/components/menu-drawer";
 import { PushProvider } from "@/components/push-provider";
 import { Text } from "@/components/text";
@@ -18,6 +20,7 @@ import { SettingsContext } from "@/lib/app-settings";
 import { TypographyContext, useDesignTypography } from "@/lib/fonts";
 import { useMenuDrawer } from "@/lib/menu-drawer";
 import { fetchSettings, isPreview, loadKeptSettings } from "@/lib/settings";
+import { headerColorsOf, statusBarStyleOn } from "@/lib/theme-style";
 
 // Screens that slide up over the app (the bag, country, currency, privacy), without the bag
 // button.
@@ -97,59 +100,69 @@ function DesignGate() {
   }
 
   const { colors } = settings.theme;
+  // The header in the page's colours or the brand colour (Header colour in the editor). The
+  // status bar sits on it, so its icons are light on a dark header and dark on a light one.
+  const headerColors = headerColorsOf(settings.theme);
   return (
     <SettingsContext.Provider value={settings}>
       <TypographyContext.Provider value={typography}>
         <AnalyticsProvider>
           <CountryProvider>
-            <CurrencyProvider>
-              <WishlistProvider>
-                <AccountProvider>
-                  <PushProvider>
-                    <MenuDrawerProvider>
-                      <Stack
-                        screenOptions={{
-                          headerShadowVisible: false,
-                          headerTitleAlign: "center",
-                          headerTintColor: colors.text,
-                          // Titles such as "Your bag" in the heading font, once it's loaded.
-                          headerTitleStyle: typography.heading
-                            ? { fontFamily: typography.heading.bold }
-                            : undefined,
-                          headerStyle: { backgroundColor: colors.background },
-                          contentStyle: { backgroundColor: colors.background },
-                          headerRight: () => <BagButton />,
-                        }}
-                      >
-                        {/* Home, Shop, Search, Wishlist and Account, with the tab bar (app/(tabs)). */}
-                        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Home" }} />
-                        <Stack.Screen name="collections/[handle]" options={{ title: "" }} />
-                        <Stack.Screen name="products/[handle]" options={{ title: "" }} />
-                        <Stack.Screen name="cart" options={modal("Your bag")} />
-                        <Stack.Screen name="country" options={modal("Country or region")} />
-                        <Stack.Screen name="currency" options={modal("Currency")} />
-                        <Stack.Screen name="privacy" options={modal("Privacy choices")} />
-                        <Stack.Screen name="licences" options={modal("Open-source licences")} />
-                        <Stack.Screen name="size-chart" options={modal("Size chart")} />
-                        <Stack.Screen name="account/orders/index" options={{ title: "Orders" }} />
-                        <Stack.Screen name="account/orders/[id]" options={{ title: "Order" }} />
-                        <Stack.Screen name="account/addresses/index" options={{ title: "Addresses" }} />
-                        <Stack.Screen name="account/addresses/edit" options={modal("Edit address")} />
-                        <Stack.Screen name="account/profile" options={{ title: "Profile" }} />
-                        <Stack.Screen name="account/delete" options={modal("Delete account")} />
-                        {/* Where Shopify's sign-in page returns (app/callback.tsx). */}
-                        <Stack.Screen name="callback" options={{ headerShown: false, animation: "none" }} />
-                      </Stack>
-                      {isPreview && <PreviewNavigator request={preview.navigation} />}
-                    </MenuDrawerProvider>
-                  </PushProvider>
-                </AccountProvider>
-              </WishlistProvider>
-            </CurrencyProvider>
+            <LanguageProvider>
+              <CurrencyProvider>
+                <WishlistProvider>
+                  <AccountProvider>
+                    <PushProvider>
+                      <MenuDrawerProvider>
+                        <Stack
+                          screenOptions={{
+                            headerShadowVisible: false,
+                            headerTitleAlign: "center",
+                            headerTintColor: headerColors.text,
+                            // Titles such as "Your bag" in the heading font, once it's loaded.
+                            headerTitleStyle: typography.heading
+                              ? { fontFamily: typography.heading.bold }
+                              : undefined,
+                            headerStyle: { backgroundColor: headerColors.background },
+                            contentStyle: { backgroundColor: colors.background },
+                            headerRight: () => (
+                              <InHeader>
+                                <BagButton />
+                              </InHeader>
+                            ),
+                          }}
+                        >
+                          {/* Home, Shop, Search, Wishlist and Account, with the tab bar (app/(tabs)). */}
+                          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Home" }} />
+                          <Stack.Screen name="collections/[handle]" options={{ title: "" }} />
+                          <Stack.Screen name="products/[handle]" options={{ title: "" }} />
+                          <Stack.Screen name="cart" options={modal("Your bag")} />
+                          <Stack.Screen name="country" options={modal("Country or region")} />
+                          <Stack.Screen name="currency" options={modal("Currency")} />
+                          <Stack.Screen name="language" options={modal("Language")} />
+                          <Stack.Screen name="privacy" options={modal("Privacy choices")} />
+                          <Stack.Screen name="licences" options={modal("Open-source licences")} />
+                          <Stack.Screen name="size-chart" options={modal("Size chart")} />
+                          <Stack.Screen name="account/orders/index" options={{ title: "Orders" }} />
+                          <Stack.Screen name="account/orders/[id]" options={{ title: "Order" }} />
+                          <Stack.Screen name="account/addresses/index" options={{ title: "Addresses" }} />
+                          <Stack.Screen name="account/addresses/edit" options={modal("Edit address")} />
+                          <Stack.Screen name="account/profile" options={{ title: "Profile" }} />
+                          <Stack.Screen name="account/delete" options={modal("Delete account")} />
+                          {/* Where Shopify's sign-in page returns (app/callback.tsx). */}
+                          <Stack.Screen name="callback" options={{ headerShown: false, animation: "none" }} />
+                        </Stack>
+                        {isPreview && <PreviewNavigator request={preview.navigation} />}
+                      </MenuDrawerProvider>
+                    </PushProvider>
+                  </AccountProvider>
+                </WishlistProvider>
+              </CurrencyProvider>
+            </LanguageProvider>
           </CountryProvider>
         </AnalyticsProvider>
       </TypographyContext.Provider>
-      <StatusBar style="dark" />
+      <StatusBar style={statusBarStyleOn(headerColors.background)} />
     </SettingsContext.Provider>
   );
 }

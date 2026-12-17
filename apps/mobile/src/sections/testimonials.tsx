@@ -8,11 +8,13 @@ import { readBlocks } from "@/blocks/read";
 import { SectionHeader } from "@/components/section-header";
 import { Text } from "@/components/text";
 import { gutter, space, useColors } from "@/lib/app-settings";
+import { useSectionPadding } from "@/lib/theme-style";
 
 type Settings = z.output<typeof testimonials.settings>;
 
 // Customer quotes that swipe, one card at a time.
 export function Testimonials({ settings, blocks }: { settings: Settings; blocks: BlockInstance[] }) {
+  const padding = useSectionPadding();
   const { width } = useWindowDimensions();
   const colors = useColors();
   const items = readBlocks(blocks, testimonial).filter((item) => item.settings.quote);
@@ -20,7 +22,7 @@ export function Testimonials({ settings, blocks }: { settings: Settings; blocks:
   const cardWidth = width - gutter * 2;
 
   return (
-    <View style={styles.section}>
+    <View style={padding}>
       {settings.heading ? <SectionHeader title={settings.heading} /> : null}
       <FlatList
         horizontal
@@ -56,7 +58,6 @@ export function Testimonials({ settings, blocks }: { settings: Settings; blocks:
 }
 
 const styles = StyleSheet.create({
-  section: { paddingTop: space.xxl },
   row: { paddingHorizontal: gutter, gap: space.md },
   card: {
     padding: space.xl,

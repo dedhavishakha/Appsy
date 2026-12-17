@@ -17,6 +17,7 @@ import { Button } from "@/components/button";
 import { Text, TextInput } from "@/components/text";
 import { ga4Line, useAnalytics } from "@/lib/analytics";
 import { gutter, space, useColors } from "@/lib/app-settings";
+import { placeholderOn } from "@/lib/theme-style";
 import { CART_KEY, useCart, useCartActions, useCodeStart } from "@/lib/cart";
 import { openCheckout } from "@/lib/checkout";
 import { useMoney } from "@/lib/currency";
@@ -269,7 +270,7 @@ function Line({
         source={imageUrl(merchandise.image?.url, 160)}
         alt={merchandise.image?.altText ?? merchandise.product.title}
         contentFit="cover"
-        style={styles.thumb}
+        style={[styles.thumb, { backgroundColor: placeholderOn(colors) }]}
       />
       <View style={styles.lineInfo}>
         <Text style={[styles.lineTitle, { color: colors.text }]} numberOfLines={2}>
@@ -329,7 +330,7 @@ const styles = StyleSheet.create({
   list: { padding: gutter },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: "#E3E3E3", marginVertical: space.md },
   line: { flexDirection: "row", gap: space.md },
-  thumb: { width: 80, height: 106, backgroundColor: "#F5F3EF" },
+  thumb: { width: 80, height: 106 },
   lineInfo: { flex: 1, gap: space.xs },
   lineTitle: { fontSize: 13, letterSpacing: 0.6, textTransform: "uppercase" },
   variant: { fontSize: 12, opacity: 0.7 },

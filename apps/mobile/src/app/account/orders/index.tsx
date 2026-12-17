@@ -8,6 +8,7 @@ import { useAccount } from "@/lib/account";
 import { formatDate, orderStatus, useOrders } from "@/lib/account-data";
 import type { OrderSummary } from "@/lib/account-queries";
 import { gutter, space, useColors } from "@/lib/app-settings";
+import { placeholderOn } from "@/lib/theme-style";
 import { formatMoney, imageUrl } from "@/lib/format";
 import { BORDER, PRESSED } from "@/lib/menu-drawer";
 
@@ -59,7 +60,7 @@ function OrderRow({ order }: { order: OrderSummary }) {
             source={imageUrl(line.image?.url, 120)}
             alt={line.image?.altText ?? line.title}
             contentFit="cover"
-            style={styles.thumb}
+            style={[styles.thumb, { backgroundColor: placeholderOn(colors) }]}
           />
         ))}
       </View>
@@ -86,7 +87,7 @@ const styles = StyleSheet.create({
     borderBottomColor: BORDER,
   },
   images: { flexDirection: "row", gap: space.xs },
-  thumb: { width: 44, height: 58, backgroundColor: "#F5F3EF" },
+  thumb: { width: 44, height: 58 },
   info: { flex: 1, gap: 2 },
   name: { fontSize: 15, fontWeight: "600" },
   detail: { fontSize: 13, opacity: 0.75 },

@@ -5,14 +5,14 @@ import { space, useColors } from "@/lib/app-settings";
 import { useMoney } from "@/lib/currency";
 import { imageUrl, isDiscounted } from "@/lib/format";
 import type { ProductCardData } from "@/lib/queries";
+import { useCardStyle } from "@/lib/theme-style";
 import { useWishlistEnabled, wishlistItem } from "@/lib/wishlist";
 import { Text } from "./text";
 import { WishlistButton } from "./wishlist-button";
 
-// Product imagery is shown 3:4 portrait, as in Seeaash.
-const IMAGE_RATIO = 3 / 4;
-
-// Adapted from Seeaash's product card; colours come from the merchant's design.
+// Adapted from Seeaash's product card; colours come from the merchant's design. Pictures are
+// 3:4 portrait as in Seeaash, or square, with the corners, border or shadow and name case the
+// design chooses (lib/theme-style.ts).
 export function ProductCard({
   product,
   width,
@@ -23,6 +23,8 @@ export function ProductCard({
   showPrice?: boolean;
 }) {
   const colors = useColors();
+  const look = useCardStyle();
+  const pictureWidth = width - look.inset;
   const money = useMoney();
   const wishlist = useWishlistEnabled();
   const price = product.priceRange.minVariantPrice;
@@ -32,13 +34,26 @@ export function ProductCard({
 
   return (
     // The heart sits beside the card's link, not inside it, so screen readers reach both.
-    <View style={{ width }}>
+    <View style={[{ width }, look.card]}>
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={product.title}
         onPress={() => router.push(`/products/${product.handle}`)}
       >
-        <View style={[styles.image, { width, height: width / IMAGE_RATIO }]}>
+        <View
+          style={[
+            styles.image,
+            {
+              width: pictureWidth,
+              height: pictureWidth / look.ratio,
+              backgroundColor: look.placeholder,
+            },
+            // In a card, the picture rounds the card's top corners (a shadow card can't clip).
+            look.card
+              ? { borderTopLeftRadius: look.radius, borderTopRightRadius: look.radius }
+              : { borderRadius: look.radius },
+          ]}
+        >
           <Image
             source={imageUrl(product.featuredImage?.url, width * 2)}
             alt={product.featuredImage?.altText ?? product.title}
@@ -52,8 +67,11 @@ export function ProductCard({
             </View>
           )}
         </View>
-        <View style={styles.info}>
-          <Text style={[styles.title, { color: colors.text }]} numberOfLines={2}>
+        <View style={[styles.info, look.card && styles.cardInfo]}>
+          <Text
+            style={[styles.title, look.capitals && styles.capitals, { color: colors.text }]}
+            numberOfLines={2}
+          >
             {product.title}
           </Text>
           {showPrice && (
@@ -77,9 +95,11 @@ export function ProductCard({
 }
 
 const styles = StyleSheet.create({
-  image: { backgroundColor: "#F5F3EF", overflow: "hidden" },
+  image: { overflow: "hidden" },
   info: { paddingTop: space.sm, gap: space.xs },
-  title: { fontSize: 12, lineHeight: 16, letterSpacing: 0.6, textTransform: "uppercase" },
+  cardInfo: { paddingHorizontal: space.sm, paddingBottom: space.sm },
+  title: { fontSize: 13, lineHeight: 17 },
+  capitals: { fontSize: 12, lineHeight: 16, letterSpacing: 0.6, textTransform: "uppercase" },
   priceRow: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: 6 },
   price: { fontSize: 13, fontWeight: "500" },
   compareAt: { fontSize: 12, opacity: 0.55, textDecorationLine: "line-through" },

@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useAccount } from "@/lib/account";
-import { useSettings } from "@/lib/app-settings";
+import { useColors, useSettings } from "@/lib/app-settings";
 import { flagFor, useCountry } from "@/lib/country";
 import { currencyFlag, useCurrency } from "@/lib/currency";
 import { isPreview } from "@/lib/settings";
@@ -45,7 +45,7 @@ export function HeaderItems({ ids }: { ids: string[] }) {
 }
 
 function AccountButton() {
-  const { colors } = useSettings().theme;
+  const colors = useColors();
   return (
     <Pressable
       accessibilityRole="button"
@@ -60,7 +60,7 @@ function AccountButton() {
 }
 
 function SearchButton() {
-  const { colors } = useSettings().theme;
+  const colors = useColors();
   return (
     <Pressable
       accessibilityRole="button"
@@ -76,7 +76,7 @@ function SearchButton() {
 
 // The shopper's country flag and currency, e.g. "🇮🇳 INR"; opens the country picker.
 function CountryButton() {
-  const { colors } = useSettings().theme;
+  const colors = useColors();
   const { country, countries } = useCountry();
   const currency = countries.find((option) => option.isoCode === country)?.currency.isoCode ?? "";
   return (
@@ -95,7 +95,7 @@ function CountryButton() {
 
 // The currency prices are shown in, e.g. "🇮🇳 INR"; opens the currency picker.
 function CurrencyButton() {
-  const { colors } = useSettings().theme;
+  const colors = useColors();
   const { display } = useCurrency();
   const { country, countries } = useCountry();
   const currency = display ?? countries.find((option) => option.isoCode === country)?.currency.isoCode ?? "";

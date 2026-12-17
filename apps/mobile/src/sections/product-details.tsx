@@ -6,7 +6,8 @@ import type { z } from "zod";
 import type { BlockInstance } from "@appsy/app-config";
 import type { productDetails } from "@appsy/sections/manifests";
 import { ProductBlocks } from "@/blocks";
-import { gutter, space } from "@/lib/app-settings";
+import { gutter, space, useColors } from "@/lib/app-settings";
+import { placeholderOn } from "@/lib/theme-style";
 import { useCartActions } from "@/lib/cart";
 import { imageUrl } from "@/lib/format";
 import { ProductContext } from "@/lib/page-context";
@@ -22,6 +23,7 @@ export function ProductDetails({
   blocks: BlockInstance[];
 }) {
   const product = useContext(ProductContext);
+  const colors = useColors();
   const { width } = useWindowDimensions();
   const { add } = useCartActions();
   const [chosen, setChosen] = useState<Record<string, string>>({});
@@ -61,7 +63,11 @@ export function ProductDetails({
             alt={item.altText ?? product.title}
             contentFit="cover"
             transition={200}
-            style={{ width: imageWidth, height: imageHeight, backgroundColor: "#F5F3EF" }}
+            style={{
+              width: imageWidth,
+              height: imageHeight,
+              backgroundColor: placeholderOn(colors),
+            }}
           />
         )}
       />

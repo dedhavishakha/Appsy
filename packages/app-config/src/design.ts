@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { countryCode, hexColor, httpsUrl, nodeId, shopifyGid, slug } from "./fields";
-import { THEME_PRESETS } from "./theme";
+import { COLOR_SCHEMES, DEFAULT_STYLE, STYLE_OPTIONS, THEME_PRESETS } from "./theme";
 
 // What a merchant designs in the editor. The published settings file (published.ts) is
 // this design plus the details Appsy adds at publish time.
@@ -36,12 +36,20 @@ const blockSchema = z.object({
   hidden: z.boolean().optional(),
 });
 
+// One of a style option's choices (theme.ts), falling back to the first for anything else.
+function choice<Labels extends Record<string, string>>(labels: Labels) {
+  const keys = Object.keys(labels) as [keyof Labels & string, ...(keyof Labels & string)[]];
+  return z.enum(keys).catch(keys[0]);
+}
+
 const sectionSchema = z.object({
   id: nodeId,
   type: z.string().min(1),
   settings: packageSettings,
   blocks: z.array(blockSchema).default([]),
   hidden: z.boolean().optional(),
+  // The section's colours (theme.ts COLOR_SCHEMES); none means the page's own. App release 4.
+  scheme: choice(COLOR_SCHEMES).optional(),
 });
 
 const pageSchema = z.object({
@@ -63,6 +71,10 @@ export const appDesignSchema = z.object({
     displayCurrencyConversion: z.boolean().default(false),
   }),
   theme: z.object({
+    // The ready-made theme the design started from (@appsy/sections/themes), which decides
+    // the plans that can publish it. Designs from before themes have none: see themeIdOf.
+    base: slug.optional(),
+    // Which of the theme's styles (or, before themes, which preset) was last applied.
     preset: slug,
     colors: z.object({
       brand: hexColor,
@@ -75,6 +87,20 @@ export const appDesignSchema = z.object({
       shape: z.enum(["square", "rounded", "pill"]).catch("rounded"),
       style: z.enum(["filled", "outline"]).catch("filled"),
     }),
+    // App release 4's style options (theme.ts). Older phones drop them and keep the look the
+    // defaults describe.
+    style: z
+      .object({
+        corners: choice(STYLE_OPTIONS.corners),
+        cards: choice(STYLE_OPTIONS.cards),
+        pictures: choice(STYLE_OPTIONS.pictures),
+        text: choice(STYLE_OPTIONS.text),
+        headingSize: choice(STYLE_OPTIONS.headingSize),
+        spacing: choice(STYLE_OPTIONS.spacing),
+        logo: choice(STYLE_OPTIONS.logo),
+        header: choice(STYLE_OPTIONS.header),
+      })
+      .default(() => ({ ...DEFAULT_STYLE })),
     logo: z
       .object({
         url: httpsUrl,

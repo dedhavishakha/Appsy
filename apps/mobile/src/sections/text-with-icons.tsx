@@ -7,12 +7,14 @@ import { readBlocks } from "@/blocks/read";
 import { FeatureIcon } from "@/components/feature-icon";
 import { Text } from "@/components/text";
 import { gutter, space, useColors } from "@/lib/app-settings";
+import { useSectionPadding } from "@/lib/theme-style";
 
 type Settings = z.output<typeof textWithIcons.settings>;
 type ItemSettings = z.output<typeof iconText.settings>;
 
 // Short promises with icons: a list, two per row, or a sideways-scrolling row.
 export function TextWithIcons({ settings, blocks }: { settings: Settings; blocks: BlockInstance[] }) {
+  const padding = useSectionPadding();
   const { width } = useWindowDimensions();
   const items = readBlocks(blocks, iconText);
   if (items.length === 0) return null;
@@ -20,7 +22,7 @@ export function TextWithIcons({ settings, blocks }: { settings: Settings; blocks
   if (settings.layout === "row") {
     const itemWidth = Math.round(width * 0.6);
     return (
-      <View style={styles.section}>
+      <View style={padding}>
         <FlatList
           horizontal
           data={items}
@@ -36,7 +38,7 @@ export function TextWithIcons({ settings, blocks }: { settings: Settings; blocks
   const grid = settings.layout === "grid";
   const itemWidth = grid ? (width - gutter * 2 - space.lg) / 2 : width - gutter * 2;
   return (
-    <View style={[styles.section, styles.grid]}>
+    <View style={[padding, styles.grid]}>
       {items.map((item) => (
         <Item key={item.id} item={item.settings} width={itemWidth} centred={grid} />
       ))}
@@ -69,7 +71,6 @@ function Item({ item, width, centred }: { item: ItemSettings; width: number; cen
 }
 
 const styles = StyleSheet.create({
-  section: { paddingTop: space.xxl },
   row: { paddingHorizontal: gutter, gap: space.lg },
   grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: gutter, gap: space.lg },
   centred: { alignItems: "center", gap: space.sm },

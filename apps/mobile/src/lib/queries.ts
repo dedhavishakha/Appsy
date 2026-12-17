@@ -1,6 +1,11 @@
 import type { Money } from "./format";
 
 // Storefront API 2026-07 queries, validated with Shopify's Storefront schema.
+//
+// Each one takes the shopper's country and language (@inContext): prices and currency follow
+// the country (Shopify Markets), and products, collections, menus and checkout come in the
+// language from the store's own Shopify translations. Without a language Shopify uses the
+// country's default, so the app sends one only when the shopper chose it (lib/language.ts).
 
 export type ProductCardData = {
   id: string;
@@ -34,8 +39,8 @@ const PRODUCT_CARD_FIELDS = `
 `;
 
 export const PRODUCT_ROW_QUERY = `
-  query AppsyProductRow($id: ID!, $first: Int!, $country: CountryCode)
-  @inContext(country: $country) {
+  query AppsyProductRow($id: ID!, $first: Int!, $country: CountryCode, $language: LanguageCode)
+  @inContext(country: $country, language: $language) {
     collection(id: $id) {
       handle
       title
@@ -49,8 +54,8 @@ export type ProductRowData = {
 };
 
 export const COLLECTION_TILES_QUERY = `
-  query AppsyCollectionTiles($ids: [ID!]!, $country: CountryCode)
-  @inContext(country: $country) {
+  query AppsyCollectionTiles($ids: [ID!]!, $country: CountryCode, $language: LanguageCode)
+  @inContext(country: $country, language: $language) {
     nodes(ids: $ids) {
       ... on Collection {
         id
@@ -105,7 +110,8 @@ export const COLLECTION_QUERY = `
     $reverse: Boolean
     $filters: [ProductFilter!]
     $country: CountryCode
-  ) @inContext(country: $country) {
+    $language: LanguageCode
+  ) @inContext(country: $country, language: $language) {
     collection(id: $id, handle: $handle) {
       id
       title
@@ -139,7 +145,8 @@ export type CollectionData = {
 
 // Collections for the Collection list section, with a picture to fall back on.
 export const COLLECTION_LIST_QUERY = `
-  query AppsyCollectionList($ids: [ID!]!, $country: CountryCode) @inContext(country: $country) {
+  query AppsyCollectionList($ids: [ID!]!, $country: CountryCode, $language: LanguageCode)
+  @inContext(country: $country, language: $language) {
     nodes(ids: $ids) {
       ... on Collection {
         id
@@ -164,7 +171,8 @@ export type CollectionListData = { nodes: (CollectionListItem | Record<string, n
 
 // Suggestions while the shopper types: searches, collections and products.
 export const PREDICTIVE_SEARCH_QUERY = `
-  query AppsyPredictiveSearch($query: String!, $country: CountryCode) @inContext(country: $country) {
+  query AppsyPredictiveSearch($query: String!, $country: CountryCode, $language: LanguageCode)
+  @inContext(country: $country, language: $language) {
     predictiveSearch(query: $query, limit: 8, types: [QUERY, COLLECTION, PRODUCT]) {
       queries { text }
       collections { id handle title }
@@ -192,7 +200,8 @@ export const SEARCH_QUERY = `
     $reverse: Boolean
     $filters: [ProductFilter!]
     $country: CountryCode
-  ) @inContext(country: $country) {
+    $language: LanguageCode
+  ) @inContext(country: $country, language: $language) {
     search(
       query: $query
       first: $first
@@ -227,7 +236,8 @@ export const RELATED_PRODUCTS_QUERY = `
     $productId: ID!
     $intent: ProductRecommendationIntent
     $country: CountryCode
-  ) @inContext(country: $country) {
+    $language: LanguageCode
+  ) @inContext(country: $country, language: $language) {
     productRecommendations(productId: $productId, intent: $intent) {
       ${PRODUCT_CARD_FIELDS}
     }
@@ -267,8 +277,8 @@ export type ProductDetail = {
 
 // By id when a link has one (handles can be renamed), otherwise by handle.
 export const PRODUCT_QUERY = `
-  query AppsyProduct($id: ID, $handle: String, $country: CountryCode)
-  @inContext(country: $country) {
+  query AppsyProduct($id: ID, $handle: String, $country: CountryCode, $language: LanguageCode)
+  @inContext(country: $country, language: $language) {
     product(id: $id, handle: $handle) {
       id
       handle
@@ -301,7 +311,7 @@ export type ProductData = { product: ProductDetail | null };
 
 // One size chart: an Appsy-owned entry in the store's Shopify (app-config size-charts.ts).
 export const SIZE_CHART_QUERY = `
-  query AppsySizeChart($id: ID!) {
+  query AppsySizeChart($id: ID!, $language: LanguageCode) @inContext(language: $language) {
     metaobject(id: $id) {
       id
       name: field(key: "name") { value }
@@ -412,33 +422,46 @@ const CART_PAYLOAD = `cart { ...AppsyCartFields } userErrors { field message }`;
 const CART_PAYLOAD_WITH_WARNINGS = `${CART_PAYLOAD} warnings { code }`;
 
 export const CART_QUERY = `
-  query AppsyCart($id: ID!, $country: CountryCode) @inContext(country: $country) {
+  query AppsyCart($id: ID!, $country: CountryCode, $language: LanguageCode)
+  @inContext(country: $country, language: $language) {
     cart(id: $id) { ...AppsyCartFields }
   }
   ${CART_FIELDS}
 `;
 
 // `consent` is the shopper's usage-data answer, which Shopify carries into checkout
-// (lib/analytics.ts visitorConsent).
+// (lib/analytics.ts visitorConsent). The language sets the checkout's language.
 export const CART_CREATE_MUTATION = `
-  mutation AppsyCartCreate($input: CartInput!, $country: CountryCode, $consent: VisitorConsent)
-  @inContext(country: $country, visitorConsent: $consent) {
+  mutation AppsyCartCreate(
+    $input: CartInput!
+    $country: CountryCode
+    $language: LanguageCode
+    $consent: VisitorConsent
+  ) @inContext(country: $country, language: $language, visitorConsent: $consent) {
     cartCreate(input: $input) { ${CART_PAYLOAD_WITH_WARNINGS} }
   }
   ${CART_FIELDS}
 `;
 
 export const CART_LINES_ADD_MUTATION = `
-  mutation AppsyCartLinesAdd($cartId: ID!, $lines: [CartLineInput!]!, $country: CountryCode)
-  @inContext(country: $country) {
+  mutation AppsyCartLinesAdd(
+    $cartId: ID!
+    $lines: [CartLineInput!]!
+    $country: CountryCode
+    $language: LanguageCode
+  ) @inContext(country: $country, language: $language) {
     cartLinesAdd(cartId: $cartId, lines: $lines) { ${CART_PAYLOAD} }
   }
   ${CART_FIELDS}
 `;
 
 export const CART_LINES_UPDATE_MUTATION = `
-  mutation AppsyCartLinesUpdate($cartId: ID!, $lines: [CartLineUpdateInput!]!, $country: CountryCode)
-  @inContext(country: $country) {
+  mutation AppsyCartLinesUpdate(
+    $cartId: ID!
+    $lines: [CartLineUpdateInput!]!
+    $country: CountryCode
+    $language: LanguageCode
+  ) @inContext(country: $country, language: $language) {
     cartLinesUpdate(cartId: $cartId, lines: $lines) { ${CART_PAYLOAD} }
   }
   ${CART_FIELDS}
@@ -446,8 +469,12 @@ export const CART_LINES_UPDATE_MUTATION = `
 
 // Moves the bag to another country, so its prices, taxes and checkout follow that market.
 export const CART_BUYER_IDENTITY_MUTATION = `
-  mutation AppsyCartBuyerIdentityUpdate($cartId: ID!, $buyerIdentity: CartBuyerIdentityInput!, $country: CountryCode)
-  @inContext(country: $country) {
+  mutation AppsyCartBuyerIdentityUpdate(
+    $cartId: ID!
+    $buyerIdentity: CartBuyerIdentityInput!
+    $country: CountryCode
+    $language: LanguageCode
+  ) @inContext(country: $country, language: $language) {
     cartBuyerIdentityUpdate(cartId: $cartId, buyerIdentity: $buyerIdentity) { ${CART_PAYLOAD} }
   }
   ${CART_FIELDS}
@@ -455,8 +482,12 @@ export const CART_BUYER_IDENTITY_MUTATION = `
 
 // Replaces the cart's codes with this full list (an empty list removes them all).
 export const CART_DISCOUNT_CODES_MUTATION = `
-  mutation AppsyCartDiscountCodesUpdate($cartId: ID!, $discountCodes: [String!]!, $country: CountryCode)
-  @inContext(country: $country) {
+  mutation AppsyCartDiscountCodesUpdate(
+    $cartId: ID!
+    $discountCodes: [String!]!
+    $country: CountryCode
+    $language: LanguageCode
+  ) @inContext(country: $country, language: $language) {
     cartDiscountCodesUpdate(cartId: $cartId, discountCodes: $discountCodes) {
       ${CART_PAYLOAD_WITH_WARNINGS}
     }
@@ -465,8 +496,12 @@ export const CART_DISCOUNT_CODES_MUTATION = `
 `;
 
 export const CART_LINES_REMOVE_MUTATION = `
-  mutation AppsyCartLinesRemove($cartId: ID!, $lineIds: [ID!]!, $country: CountryCode)
-  @inContext(country: $country) {
+  mutation AppsyCartLinesRemove(
+    $cartId: ID!
+    $lineIds: [ID!]!
+    $country: CountryCode
+    $language: LanguageCode
+  ) @inContext(country: $country, language: $language) {
     cartLinesRemove(cartId: $cartId, lineIds: $lineIds) { ${CART_PAYLOAD} }
   }
   ${CART_FIELDS}
@@ -497,7 +532,8 @@ const MENU_ITEM_FIELDS = `
 
 // One of the store's menus by handle, three levels deep (as deep as Shopify menus go).
 export const MENU_QUERY = `
-  query AppsyMenu($handle: String!, $country: CountryCode) @inContext(country: $country) {
+  query AppsyMenu($handle: String!, $country: CountryCode, $language: LanguageCode)
+  @inContext(country: $country, language: $language) {
     menu(handle: $handle) {
       id
       items {
@@ -522,7 +558,8 @@ export type ShopMenuItemData = Omit<MenuItemData, "resource" | "items"> & {
 
 // The Shop tab's menu, two levels deep, with each collection's picture for its tiles.
 export const SHOP_MENU_QUERY = `
-  query AppsyShopMenu($handle: String!, $country: CountryCode) @inContext(country: $country) {
+  query AppsyShopMenu($handle: String!, $country: CountryCode, $language: LanguageCode)
+  @inContext(country: $country, language: $language) {
     menu(handle: $handle) {
       id
       items {
@@ -559,8 +596,8 @@ export type WishlistProductData = ProductCardData & {
 // Saved products as they are now: price, stock, and whether there's a single variant to add
 // to the bag straight away.
 export const WISHLIST_PRODUCTS_QUERY = `
-  query AppsyWishlistProducts($ids: [ID!]!, $country: CountryCode)
-  @inContext(country: $country) {
+  query AppsyWishlistProducts($ids: [ID!]!, $country: CountryCode, $language: LanguageCode)
+  @inContext(country: $country, language: $language) {
     nodes(ids: $ids) {
       ... on Product {
         ${PRODUCT_CARD_FIELDS}
@@ -575,18 +612,34 @@ export type WishlistProductsData = {
   nodes: (WishlistProductData | Record<string, never> | null)[];
 };
 
-// The countries the store sells to through Shopify Markets, each with its currency, and the
+// The countries the store sells to through Shopify Markets, each with its currency, the
+// languages the store offers there and the one shown when the shopper picks none, and the
 // store's default country.
 export const COUNTRIES_QUERY = `
   query AppsyCountries {
     localization {
       country { isoCode }
-      availableCountries { isoCode name currency { isoCode symbol } }
+      availableCountries {
+        isoCode
+        name
+        currency { isoCode symbol }
+        availableLanguages { isoCode endonymName }
+        defaultLanguage { isoCode endonymName }
+      }
     }
   }
 `;
 
-export type CountryOption = { isoCode: string; name: string; currency: { isoCode: string; symbol: string } };
+// A language as Shopify names it in itself, e.g. FR "français" (Storefront API `Language`).
+export type LanguageOption = { isoCode: string; endonymName: string };
+
+export type CountryOption = {
+  isoCode: string;
+  name: string;
+  currency: { isoCode: string; symbol: string };
+  availableLanguages: LanguageOption[];
+  defaultLanguage: LanguageOption;
+};
 
 export type CountriesData = {
   localization: { country: { isoCode: string }; availableCountries: CountryOption[] };
@@ -594,7 +647,8 @@ export type CountriesData = {
 
 // The store's name, and the logo in its Shopify brand settings (Storefront API `Brand`).
 export const SHOP_BRAND_QUERY = `
-  query AppsyShopBrand($country: CountryCode) @inContext(country: $country) {
+  query AppsyShopBrand($country: CountryCode, $language: LanguageCode)
+  @inContext(country: $country, language: $language) {
     shop { name brand { logo { image { url width height altText } } } }
   }
 `;

@@ -7,6 +7,7 @@ import {
   type SizeChartTable,
 } from "@appsy/app-config";
 import { useSettings } from "./app-settings";
+import { useLanguage } from "./language";
 import { SIZE_CHART_QUERY, type ProductDetail, type SizeChartData } from "./queries";
 import { storefront } from "./storefront";
 
@@ -37,8 +38,16 @@ export type SizeChart = {
   page: { title: string; url: string } | null;
 };
 
-async function loadSizeChart(settings: PublishedSettings, id: string): Promise<SizeChart | null> {
-  const { metaobject } = await storefront<SizeChartData>(settings.shop, SIZE_CHART_QUERY, { id });
+// In the shopper's language when the store translated the chart in Shopify.
+async function loadSizeChart(
+  settings: PublishedSettings,
+  id: string,
+  language: string | null,
+): Promise<SizeChart | null> {
+  const { metaobject } = await storefront<SizeChartData>(settings.shop, SIZE_CHART_QUERY, {
+    id,
+    ...(language ? { language } : {}),
+  });
   if (!metaobject) return null;
   const image = metaobject.image?.reference?.image;
   const page = metaobject.page?.reference;
@@ -56,9 +65,10 @@ async function loadSizeChart(settings: PublishedSettings, id: string): Promise<S
 
 export function useSizeChart(id: string | undefined) {
   const settings = useSettings();
+  const { language } = useLanguage();
   return useQuery({
-    queryKey: ["size-chart", id],
-    queryFn: () => loadSizeChart(settings, id ?? ""),
+    queryKey: ["size-chart", id, language],
+    queryFn: () => loadSizeChart(settings, id ?? "", language),
     enabled: Boolean(id),
   });
 }

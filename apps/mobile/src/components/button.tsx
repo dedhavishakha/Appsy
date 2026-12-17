@@ -5,11 +5,12 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { space, useSettings } from "@/lib/app-settings";
+import { space, useColors, useSettings } from "@/lib/app-settings";
+import { useThemeStyle } from "@/lib/theme-style";
 import { Text } from "./text";
 
-// A button in the merchant's style: shape and filled or outline from the theme. A secondary
-// button is always outlined, next to a main one.
+// A button in the merchant's style: shape and filled or outline from the theme, and its label
+// in capitals or as typed. A secondary button is always outlined, next to a main one.
 export function Button({
   title,
   onPress,
@@ -25,7 +26,9 @@ export function Button({
   variant?: "primary" | "secondary";
   style?: StyleProp<ViewStyle>;
 }) {
-  const { colors, buttons } = useSettings().theme;
+  const { buttons } = useSettings().theme;
+  const colors = useColors();
+  const capitals = useThemeStyle().text === "capitals";
   const filled = variant === "primary" && buttons.style === "filled";
   const radius = buttons.shape === "pill" ? 999 : buttons.shape === "rounded" ? 8 : 0;
   const labelColor = filled ? colors.background : colors.brand;
@@ -50,7 +53,9 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={labelColor} />
       ) : (
-        <Text style={[styles.label, { color: labelColor }]}>{title}</Text>
+        <Text style={[styles.label, capitals && styles.capitals, { color: labelColor }]}>
+          {title}
+        </Text>
       )}
     </Pressable>
   );
@@ -68,5 +73,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     minHeight: 46,
   },
-  label: { fontSize: 12, letterSpacing: 1.4, textTransform: "uppercase", fontWeight: "500" },
+  label: { fontSize: 13, letterSpacing: 0.3, fontWeight: "500" },
+  capitals: { fontSize: 12, letterSpacing: 1.4, textTransform: "uppercase" },
 });

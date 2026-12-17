@@ -1,4 +1,4 @@
-import type { ComponentType } from "react";
+import { Fragment, type ComponentType } from "react";
 import type { z } from "zod";
 import type { BlockInstance, PackageManifest, SectionInstance } from "@appsy/app-config";
 import {
@@ -26,6 +26,9 @@ import {
   testimonials,
   textWithIcons,
 } from "@appsy/sections/manifests";
+import { SchemeSection } from "@/components/color-scope";
+import { PreviewSection } from "@/components/preview-section";
+import { isPreview } from "@/lib/settings";
 import { AnnouncementBar } from "./announcement-bar";
 import { BannerCarousel } from "./banner-carousel";
 import { CollectionBanner } from "./collection-banner";
@@ -94,7 +97,8 @@ const SECTIONS: Record<string, SectionEntry> = {
 
 // Draws a page's sections in order. Hidden sections, types this release doesn't know, and
 // settings it can't read are skipped, so older apps keep working with newer designs
-// (docs/04, section 2).
+// (docs/04, section 2). A section with its own colour scheme gets its background and colours
+// (components/color-scope.tsx). In the editor's preview, each one is marked for the select tool.
 export function Sections({ sections }: { sections: SectionInstance[] }) {
   return sections.map((instance) => {
     if (instance.hidden) return null;
@@ -103,8 +107,18 @@ export function Sections({ sections }: { sections: SectionInstance[] }) {
     const settings = entry.manifest.settings.safeParse(instance.settings);
     if (!settings.success) return null;
     const { Component } = entry;
-    return (
-      <Component key={instance.id} settings={settings.data as never} blocks={instance.blocks} />
+    const drawn = (
+      <SchemeSection scheme={instance.scheme}>
+        <Component settings={settings.data as never} blocks={instance.blocks} />
+      </SchemeSection>
     );
+    if (isPreview) {
+      return (
+        <PreviewSection key={instance.id} id={instance.id}>
+          {drawn}
+        </PreviewSection>
+      );
+    }
+    return <Fragment key={instance.id}>{drawn}</Fragment>;
   });
 }

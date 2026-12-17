@@ -11,11 +11,13 @@ import { useMoney } from "@/lib/currency";
 import { imageUrl } from "@/lib/format";
 import { PRODUCT_QUERY, type ProductData, type ProductDetail } from "@/lib/queries";
 import { useStorefront } from "@/lib/storefront";
+import { placeholderOn, useSectionPadding } from "@/lib/theme-style";
 
 type Settings = z.output<typeof featuredProduct.settings>;
 
 // One product shown large, with its lowest price and a button to its page.
 export function FeaturedProduct({ settings }: { settings: Settings }) {
+  const padding = useSectionPadding();
   const { width } = useWindowDimensions();
   const colors = useColors();
   const money = useMoney();
@@ -27,7 +29,10 @@ export function FeaturedProduct({ settings }: { settings: Settings }) {
   );
 
   if (!settings.product) return <PreviewNote text="Choose the product to feature." />;
-  if (isLoading) return <View style={[styles.placeholder, { height: width * 1.25 }]} />;
+  if (isLoading) {
+    const loading = { height: width * 1.25, backgroundColor: placeholderOn(colors) };
+    return <View style={[styles.placeholder, loading]} />;
+  }
   const product = data?.product;
   if (!product) return null;
 
@@ -37,7 +42,7 @@ export function FeaturedProduct({ settings }: { settings: Settings }) {
   const image = product.featuredImage;
 
   return (
-    <View style={styles.section}>
+    <View style={padding}>
       {image && (
         <Pressable accessibilityRole="link" accessibilityLabel={product.title} onPress={open}>
           <Image
@@ -78,8 +83,7 @@ function lowestPrice(product: ProductDetail) {
 }
 
 const styles = StyleSheet.create({
-  section: { paddingTop: space.xxl },
-  placeholder: { marginTop: space.xxl, backgroundColor: "#F5F3EF" },
+  placeholder: { marginTop: space.xxl },
   info: { paddingHorizontal: gutter, paddingTop: space.lg, gap: space.sm, alignItems: "center" },
   title: { fontSize: 18, letterSpacing: 1.2, textTransform: "uppercase", textAlign: "center" },
   price: { fontSize: 16, fontWeight: "500" },

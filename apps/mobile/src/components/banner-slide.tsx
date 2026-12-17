@@ -2,6 +2,7 @@ import { Image } from "expo-image";
 import { Pressable, StyleSheet, View } from "react-native";
 import type { ImageValue, LinkValue } from "@appsy/app-config";
 import { gutter, space, useColors } from "@/lib/app-settings";
+import { placeholderOn } from "@/lib/theme-style";
 import { imageUrl } from "@/lib/format";
 import { linkLabel, openLink } from "@/lib/links";
 import { Text } from "./text";
@@ -44,7 +45,7 @@ export function BannerSlide({
   const { image, link, heading, buttonLabel } = content;
 
   const body = (
-    <View style={{ width, height, backgroundColor: image ? "#F5F3EF" : colors.brand }}>
+    <View style={{ width, height, backgroundColor: image ? placeholderOn(colors) : colors.brand }}>
       {image && (
         <>
           <Image

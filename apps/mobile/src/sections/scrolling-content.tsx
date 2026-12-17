@@ -10,6 +10,7 @@ import { SectionHeader } from "@/components/section-header";
 import { Text } from "@/components/text";
 import { gutter, space, useColors } from "@/lib/app-settings";
 import { imageUrl } from "@/lib/format";
+import { placeholderOn, useSectionPadding } from "@/lib/theme-style";
 
 type Settings = z.output<typeof scrollingContent.settings>;
 
@@ -17,6 +18,7 @@ const CARD_SHARE = { small: 0.45, medium: 0.62, large: 0.8 } as const;
 
 // A sideways-scrolling row of portrait picture cards with text.
 export function ScrollingContent({ settings, blocks }: { settings: Settings; blocks: BlockInstance[] }) {
+  const padding = useSectionPadding();
   const { width } = useWindowDimensions();
   const colors = useColors();
   const cards = readBlocks(blocks, card);
@@ -24,7 +26,7 @@ export function ScrollingContent({ settings, blocks }: { settings: Settings; blo
   const cardWidth = Math.round(width * CARD_SHARE[settings.cardSize]);
 
   return (
-    <View style={styles.section}>
+    <View style={padding}>
       {settings.heading ? <SectionHeader title={settings.heading} /> : null}
       <FlatList
         horizontal
@@ -40,8 +42,10 @@ export function ScrollingContent({ settings, blocks }: { settings: Settings; blo
               <View
                 style={[
                   styles.picture,
-                  { height: Math.round(cardWidth * 1.25) },
-                  !item.image && { backgroundColor: colors.brand },
+                  {
+                    height: Math.round(cardWidth * 1.25),
+                    backgroundColor: item.image ? placeholderOn(colors) : colors.brand,
+                  },
                 ]}
               >
                 {item.image && (
@@ -71,9 +75,8 @@ export function ScrollingContent({ settings, blocks }: { settings: Settings; blo
 }
 
 const styles = StyleSheet.create({
-  section: { paddingTop: space.xxl },
   row: { paddingHorizontal: gutter, gap: space.md },
-  picture: { overflow: "hidden", backgroundColor: "#F5F3EF" },
+  picture: { overflow: "hidden" },
   heading: { fontSize: 14, letterSpacing: 1, textTransform: "uppercase" },
   text: { fontSize: 13, lineHeight: 19, opacity: 0.8 },
 });

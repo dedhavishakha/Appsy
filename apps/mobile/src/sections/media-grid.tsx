@@ -10,6 +10,7 @@ import { SectionHeader } from "@/components/section-header";
 import { Text } from "@/components/text";
 import { gutter, space, useColors } from "@/lib/app-settings";
 import { imageUrl } from "@/lib/format";
+import { placeholderOn, useSectionPadding } from "@/lib/theme-style";
 
 type Settings = z.output<typeof mediaGrid.settings>;
 type TileSettings = z.output<typeof tile.settings>;
@@ -18,6 +19,7 @@ const GAP = space.sm;
 
 // A grid of pictures with headings over them; "mosaic" makes the first one full width.
 export function MediaGrid({ settings, blocks }: { settings: Settings; blocks: BlockInstance[] }) {
+  const padding = useSectionPadding();
   const { width } = useWindowDimensions();
   const tiles = readBlocks(blocks, tile);
   if (tiles.length === 0) return null;
@@ -25,7 +27,7 @@ export function MediaGrid({ settings, blocks }: { settings: Settings; blocks: Bl
   const half = (inner - GAP) / 2;
 
   return (
-    <View style={styles.section}>
+    <View style={padding}>
       {settings.heading ? <SectionHeader title={settings.heading} /> : null}
       <View style={styles.grid}>
         {tiles.map((item, index) => {
@@ -48,7 +50,10 @@ function Tile({ item, width, height }: { item: TileSettings; width: number; heig
   const colors = useColors();
   return (
     <Linked link={item.link} label={item.heading}>
-      <View style={[styles.tile, { width, height }, !item.image && { backgroundColor: colors.brand }]}>
+      <View style={[
+          styles.tile,
+          { width, height, backgroundColor: item.image ? placeholderOn(colors) : colors.brand },
+        ]}>
         {item.image && (
           <Image
             source={imageUrl(item.image.url, width * 3)}
@@ -71,9 +76,8 @@ function Tile({ item, width, height }: { item: TileSettings; width: number; heig
 }
 
 const styles = StyleSheet.create({
-  section: { paddingTop: space.xxl },
   grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: gutter, gap: GAP },
-  tile: { overflow: "hidden", backgroundColor: "#F5F3EF", justifyContent: "flex-end" },
+  tile: { overflow: "hidden", justifyContent: "flex-end" },
   caption: { padding: space.md, backgroundColor: "rgba(0, 0, 0, 0.25)" },
   captionText: { color: "#FFFFFF", fontSize: 13, letterSpacing: 1.2, textTransform: "uppercase" },
 });

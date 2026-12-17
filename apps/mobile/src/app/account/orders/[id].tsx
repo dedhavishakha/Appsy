@@ -8,6 +8,7 @@ import { Text } from "@/components/text";
 import { useAccount } from "@/lib/account";
 import { formatDate, orderStatus, useOrder } from "@/lib/account-data";
 import { gutter, space, useColors } from "@/lib/app-settings";
+import { placeholderOn } from "@/lib/theme-style";
 import { formatMoney, imageUrl, type Money } from "@/lib/format";
 import { BORDER } from "@/lib/menu-drawer";
 
@@ -74,7 +75,7 @@ export default function OrderScreen() {
               source={imageUrl(line.image?.url, 160)}
               alt={line.image?.altText ?? line.title}
               contentFit="cover"
-              style={styles.thumb}
+              style={[styles.thumb, { backgroundColor: placeholderOn(colors) }]}
             />
             <View style={styles.lineInfo}>
               <Text style={[styles.lineTitle, { color: colors.text }]}>{line.title}</Text>
@@ -169,7 +170,7 @@ const styles = StyleSheet.create({
   section: { paddingHorizontal: gutter, paddingTop: space.xl, gap: space.sm },
   heading: { fontSize: 13, letterSpacing: 1, textTransform: "uppercase" },
   line: { flexDirection: "row", gap: space.md, alignItems: "center" },
-  thumb: { width: 56, height: 74, backgroundColor: "#F5F3EF" },
+  thumb: { width: 56, height: 74 },
   lineInfo: { flex: 1, gap: 2 },
   lineTitle: { fontSize: 14 },
   small: { fontSize: 13, opacity: 0.8 },

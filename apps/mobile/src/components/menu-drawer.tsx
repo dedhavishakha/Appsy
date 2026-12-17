@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Animated,
@@ -13,8 +14,11 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { gutter, space, useSettings } from "@/lib/app-settings";
+import { gutter, space, useColors, useSettings } from "@/lib/app-settings";
+import { capitalised, useLanguage } from "@/lib/language";
 import { BORDER, MenuDrawerContext, PRESSED, useMenuDrawer } from "@/lib/menu-drawer";
+import { isPreview } from "@/lib/settings";
+import { statusBarStyleOn } from "@/lib/theme-style";
 import { Sections } from "@/sections";
 import { StoreLogo } from "./store-logo";
 import { Text } from "./text";
@@ -69,8 +73,15 @@ export function MenuDrawerProvider({ children }: { children: ReactNode }) {
     <MenuDrawerContext.Provider value={controls}>
       {children}
       <MenuDrawer progress={progress} />
+      {/* The open panel covers the status bar, which can sit on the header's other colour. */}
+      {visible && <DrawerStatusBar />}
     </MenuDrawerContext.Provider>
   );
+}
+
+function DrawerStatusBar() {
+  const { colors } = useSettings().theme;
+  return <StatusBar style={statusBarStyleOn(colors.background)} />;
 }
 
 function MenuDrawer({ progress }: { progress: Animated.Value }) {
@@ -116,34 +127,63 @@ function MenuDrawer({ progress }: { progress: Animated.Value }) {
           <DrawerHeader />
           <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + space.xl }}>
             <Sections sections={settings.pages.menu.sections} />
-            {/* Always here, whatever the merchant designs: the consent prompt points to it. */}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => close(() => router.push("/privacy"))}
-              style={({ pressed }) => [styles.privacy, pressed && { backgroundColor: PRESSED }]}
-            >
-              <Ionicons name="shield-checkmark-outline" size={18} color={colors.text} />
-              <Text style={[styles.privacyText, { color: colors.text }]}>Privacy choices</Text>
-            </Pressable>
-            {/* The fonts' and icons' licences ask for their notices in every copy of the app. */}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => close(() => router.push("/licences"))}
-              style={({ pressed }) => [
-                styles.privacy,
-                styles.next,
-                pressed && { backgroundColor: PRESSED },
-              ]}
-            >
-              <Ionicons name="document-text-outline" size={18} color={colors.text} />
-              <Text style={[styles.privacyText, { color: colors.text }]}>
-                Open-source licences
-              </Text>
-            </Pressable>
+            <View style={styles.footer}>
+              <LanguageRow />
+              {/* Always here, whatever the merchant designs: the consent prompt points to it. */}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => close(() => router.push("/privacy"))}
+                style={({ pressed }) => [styles.footerRow, pressed && { backgroundColor: PRESSED }]}
+              >
+                <Ionicons name="shield-checkmark-outline" size={18} color={colors.text} />
+                <Text style={[styles.footerText, { color: colors.text }]}>Privacy choices</Text>
+              </Pressable>
+              {/* The fonts' and icons' licences ask for their notices in every copy of the app. */}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => close(() => router.push("/licences"))}
+                style={({ pressed }) => [styles.footerRow, pressed && { backgroundColor: PRESSED }]}
+              >
+                <Ionicons name="document-text-outline" size={18} color={colors.text} />
+                <Text style={[styles.footerText, { color: colors.text }]}>
+                  Open-source licences
+                </Text>
+              </Pressable>
+            </View>
           </ScrollView>
         </Animated.View>
       </View>
     </Modal>
+  );
+}
+
+// Always here, whatever the merchant designs, when the store offers more than one language in
+// the shopper's country (Shopify Markets): it opens the Language screen. With one language,
+// only the editor's preview shows it, saying why.
+function LanguageRow() {
+  const { colors } = useSettings().theme;
+  const { close } = useMenuDrawer();
+  const { languages, current } = useLanguage();
+  const single = languages.length < 2;
+  if (single && !isPreview) return null;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={single}
+      onPress={() => close(() => router.push("/language"))}
+      style={({ pressed }) => [styles.footerRow, pressed && { backgroundColor: PRESSED }]}
+    >
+      <Ionicons name="language-outline" size={18} color={colors.text} />
+      <Text style={[styles.footerText, styles.grow, { color: colors.text }]}>Language</Text>
+      {single ? (
+        <Text style={styles.missing}>Shows when your store has more than one language</Text>
+      ) : current ? (
+        <Text style={[styles.value, { color: colors.text }]}>
+          {capitalised(current.endonymName)}
+        </Text>
+      ) : null}
+    </Pressable>
   );
 }
 
@@ -172,7 +212,7 @@ function DrawerHeader() {
 
 // The ☰ button in the header.
 export function MenuButton() {
-  const { colors } = useSettings().theme;
+  const colors = useColors();
   const { open } = useMenuDrawer();
   return (
     <Pressable
@@ -222,14 +262,16 @@ const styles = StyleSheet.create({
   logo: { flex: 1, minWidth: 0 },
   close: { padding: space.sm },
   menuButton: { padding: 6 },
-  privacy: {
+  footer: { marginTop: space.lg },
+  footerRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: space.md,
-    marginTop: space.lg,
     paddingHorizontal: gutter,
     paddingVertical: space.md,
   },
-  privacyText: { fontSize: 13, opacity: 0.8 },
-  next: { marginTop: 0 },
+  footerText: { fontSize: 13, opacity: 0.8 },
+  grow: { flex: 1 },
+  value: { fontSize: 12, opacity: 0.7 },
+  missing: { flexShrink: 1, fontSize: 12, color: "#8A8A8A" },
 });

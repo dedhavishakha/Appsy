@@ -3,13 +3,17 @@ import type { AdminApiContext } from "@shopify/shopify-app-react-router/server";
 import {
   appDesignSchema,
   buildPublishedSettings,
+  cheapestPlanFor,
   createCatalog,
+  imageValue,
   defaultBlocksOf,
   defaultPageSections,
   designForPlan,
   hasPerk,
   migrateDesign,
+  onPlan,
   PAGE_NAMES,
+  plansFrom,
   publishedSettingsSchema,
   SCHEMA_VERSION,
   sectionPages,
@@ -19,6 +23,7 @@ import {
   type AppIdentity,
   type AppLinks,
   type DesignIssue,
+  type ImageValue,
   type PackageManifest,
   type PageName,
   type PlanAccess,
@@ -29,6 +34,7 @@ import {
 import { BLOCK_MANIFESTS } from "@appsy/blocks/manifests";
 import { FEATURE_MANIFESTS } from "@appsy/features/manifests";
 import { SECTION_MANIFESTS } from "@appsy/sections/manifests";
+import { themeOf, THEMES, type ThemeFill } from "@appsy/sections/themes";
 import db from "../db.server";
 import { apiVersion } from "../shopify.server";
 import { loadChannel, reportSetup } from "./channel.server";
@@ -274,6 +280,59 @@ export async function saveDraft(
   return { issues: [] };
 }
 
+// Saves the editor's pages and theme into the current design. The rest (features,
+// navigation, markets) comes from what's stored now, so a Functionality change made while the
+// editor was open stays. Problems keep the paths the editor knows ("pages…", "theme…").
+export async function saveEditorDraft(
+  appProjectId: string,
+  input: unknown,
+  createdBy: string | null,
+): Promise<{ issues: DesignIssue[] }> {
+  const edited = input as { pages?: unknown; theme?: unknown } | null;
+  if (typeof edited !== "object" || edited === null) {
+    return {
+      issues: [
+        {
+          path: [],
+          message: "Appsy couldn't read the design. Reload and try again.",
+        },
+      ],
+    };
+  }
+  const current = await loadDesign(appProjectId);
+  return saveDraft(
+    appProjectId,
+    { ...current, pages: edited.pages, theme: edited.theme },
+    createdBy,
+  );
+}
+
+// Brings back an earlier version's pages and theme as the draft (App design, Versions), the
+// way Shopify's theme editor restores a version. Functionality settings stay as they are now,
+// and phones see nothing until the merchant publishes.
+export async function restoreVersion(
+  appProjectId: string,
+  number: number,
+  createdBy: string | null,
+): Promise<{ issues: DesignIssue[] }> {
+  const version = await db.configVersion.findFirst({
+    where: { appProjectId, number },
+  });
+  const unavailable = {
+    issues: [{ path: [], message: `Version ${number} can't be restored.` }],
+  };
+  if (!version) return unavailable;
+  const saved = migrateDesign(version.json, version.schemaVersion);
+  const parsed = appDesignSchema.safeParse(saved);
+  if (!parsed.success) return unavailable;
+  const { pages, theme } = parsed.data;
+  // A version from before the side menu existed keeps today's menu.
+  if (!hasMenuPage(saved)) {
+    pages.menu = (await loadDesign(appProjectId)).pages.menu;
+  }
+  return saveEditorDraft(appProjectId, { pages, theme }, createdBy);
+}
+
 const PREVIEW_DETAILS_QUERY = `#graphql
   query AppsyPreviewDetails {
     shop {
@@ -284,14 +343,29 @@ const PREVIEW_DETAILS_QUERY = `#graphql
         url
       }
     }
-    products(first: 1, sortKey: BEST_SELLING) {
+    products(first: 8, sortKey: BEST_SELLING) {
       nodes {
+        id
         handle
         title
+        media(first: 1) {
+          nodes {
+            ... on MediaImage {
+              id
+              image {
+                url
+                width
+                height
+                altText
+              }
+            }
+          }
+        }
       }
     }
-    collections(first: 1, sortKey: UPDATED_AT, reverse: true) {
+    collections(first: 6, sortKey: UPDATED_AT, reverse: true) {
       nodes {
+        id
         handle
         title
       }
@@ -305,8 +379,23 @@ type PreviewDetails = {
     primaryDomain: { url: string };
     privacyPolicy: { url: string } | null;
   };
-  products: { nodes: PreviewItem[] };
-  collections: { nodes: PreviewItem[] };
+  products: {
+    nodes: (PreviewItem & {
+      id: string;
+      media: {
+        nodes: {
+          id?: string;
+          image?: {
+            url: string;
+            width: number | null;
+            height: number | null;
+            altText: string | null;
+          } | null;
+        }[];
+      };
+    })[];
+  };
+  collections: { nodes: (PreviewItem & { id: string })[] };
 };
 
 export type PreviewSetup = {
@@ -316,6 +405,9 @@ export type PreviewSetup = {
   // What the Product and Collection pages show first: only items the app can see.
   product: PreviewItem | null;
   collection: PreviewItem | null;
+  // What a theme fills its product rows, tiles and pictures with (Themes tab): the store's
+  // best sellers, their first photos, and its newest collections.
+  fill: ThemeFill;
 };
 
 // What the editor's phone preview needs besides the design: the store details a publish
@@ -343,9 +435,45 @@ export async function loadPreview(
         details.shop.privacyPolicy?.url ?? details.shop.primaryDomain.url,
     },
     app: appIdentity(shop),
-    product: details.products.nodes[0] ?? null,
-    collection: details.collections.nodes[0] ?? null,
+    product: previewItem(details.products.nodes[0]),
+    collection: previewItem(details.collections.nodes[0]),
+    fill: {
+      products: details.products.nodes.map((product) => ({
+        id: product.id,
+        handle: product.handle,
+        title: product.title,
+        image: productPhoto(product.media.nodes[0], product.title),
+      })),
+      collections: details.collections.nodes.map(({ id, handle, title }) => ({
+        id,
+        handle,
+        title,
+      })),
+    },
   };
+}
+
+function previewItem(item: PreviewItem | undefined): PreviewItem | null {
+  return item ? { handle: item.handle, title: item.title } : null;
+}
+
+// A product's first photo as a picture setting. Product photos are MediaImages, which
+// read_products can read (shopify.dev, Admin API MediaImage); a video or 3D model comes back
+// without an image and fills nothing.
+function productPhoto(
+  media:
+    | PreviewDetails["products"]["nodes"][number]["media"]["nodes"][number]
+    | undefined,
+  title: string,
+): ImageValue | null {
+  const parsed = imageValue.safeParse({
+    id: media?.id,
+    url: media?.image?.url,
+    width: media?.image?.width,
+    height: media?.image?.height,
+    alt: media?.image?.altText ?? title,
+  });
+  return parsed.success ? parsed.data : null;
 }
 
 const PAGES_QUERY = `#graphql
@@ -446,6 +574,8 @@ export async function publishDraft(
     catalog,
   );
   if (!check.success) return { issues: check.issues };
+  const themeIssue = themePlanIssue(check.design, planAccessOf(shop));
+  if (themeIssue) return { issues: [themeIssue] };
 
   const written = await writeLiveFile(
     admin,
@@ -477,6 +607,27 @@ export async function publishDraft(
     issues: [],
     number: draft.number,
     liveUrl: publicUrl(appUrl, liveKey(appProjectId)),
+  };
+}
+
+// A theme on higher plans can be tried, customised and saved on any plan, but only those plans
+// publish it (your decision, 2026-12-16). After a downgrade the live app keeps working, and
+// Functionality changes still publish (applySetting); a design change needs one of the
+// plan's themes, which "Only the look" switches to without touching the sections.
+export function themePlanIssue(
+  design: AppDesign,
+  access: PlanAccess | null,
+): DesignIssue | null {
+  const theme = themeOf(design);
+  // No plan at all: writeLiveFile asks for one.
+  if (!access || onPlan(theme.plans, access)) return null;
+  const included = THEMES.filter((candidate) => onPlan(candidate.plans, access))
+    .map((candidate) => candidate.title)
+    .join(", ");
+  const plans = plansFrom(cheapestPlanFor(theme.plans).handle);
+  return {
+    path: ["theme", "base"],
+    message: `The ${theme.title} theme is on the ${plans} plans. Change your plan to publish it, or switch to a theme on your plan (${included}) in the Themes tab: "Only the look" keeps your sections.`,
   };
 }
 

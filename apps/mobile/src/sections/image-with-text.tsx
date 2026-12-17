@@ -8,11 +8,13 @@ import { gutter, space, useColors } from "@/lib/app-settings";
 import { imageUrl } from "@/lib/format";
 import { openLink } from "@/lib/links";
 import { paragraphs } from "@/lib/text";
+import { useSectionPadding } from "@/lib/theme-style";
 
 type Settings = z.output<typeof imageWithText.settings>;
 
 // A full-width picture with a heading, text and button above or below it.
 export function ImageWithText({ settings }: { settings: Settings }) {
+  const padding = useSectionPadding();
   const { width } = useWindowDimensions();
   const colors = useColors();
   const { image, link } = settings;
@@ -29,7 +31,7 @@ export function ImageWithText({ settings }: { settings: Settings }) {
   ) : null;
 
   return (
-    <View style={styles.section}>
+    <View style={[styles.section, padding]}>
       {settings.imageFirst && picture}
       <View style={styles.words}>
         {settings.heading ? (
@@ -52,7 +54,7 @@ export function ImageWithText({ settings }: { settings: Settings }) {
 }
 
 const styles = StyleSheet.create({
-  section: { paddingTop: space.xxl, gap: space.lg },
+  section: { gap: space.lg },
   words: { paddingHorizontal: gutter, gap: space.md, alignItems: "center" },
   heading: { fontSize: 20, lineHeight: 26, letterSpacing: 0.6, textAlign: "center" },
   text: { fontSize: 15, lineHeight: 23, opacity: 0.85, textAlign: "center" },

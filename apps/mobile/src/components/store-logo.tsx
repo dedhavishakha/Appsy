@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { StyleSheet } from "react-native";
-import { useSettings } from "@/lib/app-settings";
+import { useColors, useSettings } from "@/lib/app-settings";
 import { imageUrl } from "@/lib/format";
 import { SHOP_BRAND_QUERY, type ShopBrandData } from "@/lib/queries";
 import { useStorefront } from "@/lib/storefront";
@@ -17,7 +17,9 @@ export function useShopBrand() {
 // in the store's Shopify brand settings, else the app's name (from Appsy), else the store's.
 export function StoreLogo({ height = 28, align = "center" }: { height?: number; align?: "center" | "left" }) {
   const settings = useSettings();
-  const { colors, logo } = settings.theme;
+  const { logo } = settings.theme;
+  // The header's colours there (components/color-scope.tsx), the page's in the side menu.
+  const colors = useColors();
   const brand = useShopBrand();
   const name = settings.app?.name ?? brand.data?.shop.name ?? "";
   const brandLogo = brand.data?.shop.brand?.logo?.image;

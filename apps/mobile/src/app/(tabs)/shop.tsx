@@ -13,6 +13,7 @@ import type { PublishedSettings } from "@appsy/app-config";
 import { PreviewNote } from "@/components/preview-note";
 import { Text } from "@/components/text";
 import { gutter, space, useSettings } from "@/lib/app-settings";
+import { placeholderOn } from "@/lib/theme-style";
 import { imageUrl } from "@/lib/format";
 import { menuItemTarget, openMenuTarget } from "@/lib/links";
 import { BORDER } from "@/lib/menu-drawer";
@@ -170,7 +171,9 @@ function Tile({
       onPress={onPress}
       style={{ width }}
     >
-      <View style={[styles.tileImage, { height: width * 1.25 }]}>
+      <View
+        style={[styles.tileImage, { height: width * 1.25, backgroundColor: placeholderOn(colors) }]}
+      >
         {picture ? (
           <Image
             source={imageUrl(picture, width * 2)}
@@ -196,7 +199,7 @@ const styles = StyleSheet.create({
   chip: { borderWidth: 1, paddingHorizontal: space.lg, paddingVertical: space.sm },
   chipText: { fontSize: 12, letterSpacing: 1, textTransform: "uppercase" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space.md, paddingHorizontal: gutter },
-  tileImage: { backgroundColor: "#F5F3EF", overflow: "hidden" },
+  tileImage: { overflow: "hidden" },
   tileLabel: {
     marginVertical: space.sm,
     fontSize: 11.5,

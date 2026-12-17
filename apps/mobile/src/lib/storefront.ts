@@ -2,6 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import type { PublishedSettings } from "@appsy/app-config";
 import { useSettings } from "./app-settings";
 import { useCountry } from "./country";
+import { useLanguage } from "./language";
 
 // Seeaash's Storefront client, pointed at the store named in the settings file.
 export async function storefront<T>(
@@ -31,8 +32,14 @@ export async function storefront<T>(
   return json.data;
 }
 
-// Store data for a screen or section, priced for the shopper's country (Shopify Markets).
-// A new country reloads it in that country's prices and currency.
+// The country and language every store query asks for (lib/queries.ts). No language unless the
+// shopper chose one: an absent variable leaves Shopify on the country's default.
+export function inContext(country: string, language: string | null) {
+  return language ? { country, language } : { country };
+}
+
+// Store data for a screen or section, priced for the shopper's country (Shopify Markets) and
+// in their language. A new country or language reloads it.
 export function useStorefront<T>(
   key: readonly unknown[],
   query: string,
@@ -41,9 +48,11 @@ export function useStorefront<T>(
 ) {
   const settings = useSettings();
   const { country } = useCountry();
+  const { language } = useLanguage();
   return useQuery({
-    queryKey: ["storefront", country, ...key],
-    queryFn: () => storefront<T>(settings.shop, query, { ...variables, country }),
+    queryKey: ["storefront", country, language, ...key],
+    queryFn: () =>
+      storefront<T>(settings.shop, query, { ...variables, ...inContext(country, language) }),
     enabled,
   });
 }
@@ -59,10 +68,15 @@ export function useStorefrontPages<T>(
 ) {
   const settings = useSettings();
   const { country } = useCountry();
+  const { language } = useLanguage();
   return useInfiniteQuery({
-    queryKey: ["storefront", country, ...key],
+    queryKey: ["storefront", country, language, ...key],
     queryFn: ({ pageParam }) =>
-      storefront<T>(settings.shop, query, { ...variables, country, after: pageParam }),
+      storefront<T>(settings.shop, query, {
+        ...variables,
+        ...inContext(country, language),
+        after: pageParam,
+      }),
     initialPageParam: null as string | null,
     getNextPageParam: (page: T) => nextCursor(page) ?? null,
     placeholderData: keepPreviousData,

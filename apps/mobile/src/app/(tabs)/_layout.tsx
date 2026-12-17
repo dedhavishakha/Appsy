@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { Tabs } from "expo-router";
 import type { ComponentProps } from "react";
 import { BagButton } from "@/components/bag-button";
+import { InHeader } from "@/components/color-scope";
 import { HeaderItems } from "@/components/header-items";
 import { StoreLogo } from "@/components/store-logo";
 import { useAccount } from "@/lib/account";
@@ -9,6 +10,7 @@ import { useSettings } from "@/lib/app-settings";
 import { useTypography } from "@/lib/fonts";
 import { BORDER } from "@/lib/menu-drawer";
 import { isPreview } from "@/lib/settings";
+import { headerColorsOf } from "@/lib/theme-style";
 import { useWishlist, useWishlistEnabled } from "@/lib/wishlist";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
@@ -30,6 +32,9 @@ const TABS: Record<string, { screen: string; title: string; icon: IconName; acti
 export default function TabsLayout() {
   const settings = useSettings();
   const { colors } = settings.theme;
+  // The header in the page's colours or the brand colour (Header colour in the editor).
+  const headerColors = headerColorsOf(settings.theme);
+  const logoLeft = settings.theme.style.logo === "left";
   const { header } = settings.navigation;
   const typography = useTypography();
   const wishlistOn = useWishlistEnabled();
@@ -48,12 +53,26 @@ export default function TabsLayout() {
   // What one tab adds to the shared options.
   const optionsFor = (id: string) => {
     switch (id) {
-      // Home's header: the store's logo, and the buttons the design puts on each side.
+      // Home's header: the store's logo, centred or on the left, and the buttons the design
+      // puts on each side.
       case "home":
         return {
-          headerTitle: () => <StoreLogo />,
-          headerLeft: () => <HeaderItems ids={header.left} />,
-          headerRight: () => <HeaderItems ids={header.right} />,
+          headerTitleAlign: logoLeft ? ("left" as const) : ("center" as const),
+          headerTitle: () => (
+            <InHeader>
+              <StoreLogo align={logoLeft ? "left" : "center"} />
+            </InHeader>
+          ),
+          headerLeft: () => (
+            <InHeader>
+              <HeaderItems ids={header.left} />
+            </InHeader>
+          ),
+          headerRight: () => (
+            <InHeader>
+              <HeaderItems ids={header.right} />
+            </InHeader>
+          ),
         };
       // Search draws its own search bar.
       case "search":
@@ -75,10 +94,14 @@ export default function TabsLayout() {
       screenOptions={{
         headerShadowVisible: false,
         headerTitleAlign: "center",
-        headerTintColor: colors.text,
-        headerStyle: { backgroundColor: colors.background },
+        headerTintColor: headerColors.text,
+        headerStyle: { backgroundColor: headerColors.background },
         headerTitleStyle: typography.heading ? { fontFamily: typography.heading.bold } : undefined,
-        headerRight: () => <BagButton />,
+        headerRight: () => (
+          <InHeader>
+            <BagButton />
+          </InHeader>
+        ),
         tabBarActiveTintColor: colors.brand,
         // The theme's text colour, a little lighter (#RRGGBB plus alpha).
         tabBarInactiveTintColor: `${colors.text}99`,

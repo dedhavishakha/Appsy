@@ -19,6 +19,7 @@ import {
 } from "@/lib/queries";
 import { isPreview } from "@/lib/settings";
 import { useStorefront } from "@/lib/storefront";
+import { placeholderOn, useSectionPadding } from "@/lib/theme-style";
 
 type Settings = z.output<typeof collectionList.settings>;
 
@@ -33,6 +34,7 @@ type Card =
 // picture from Shopify Files comes first, then the collection's picture, then its first
 // product's.
 export function CollectionList({ settings, blocks }: { settings: Settings; blocks: BlockInstance[] }) {
+  const padding = useSectionPadding();
   const { width } = useWindowDimensions();
   const items = readBlocks(blocks, collectionBlock);
   const ids = items.flatMap((item) => (item.settings.collection ? [item.settings.collection] : []));
@@ -85,7 +87,7 @@ export function CollectionList({ settings, blocks }: { settings: Settings; block
   ));
 
   return (
-    <View style={styles.section}>
+    <View style={padding}>
       {settings.heading ? <SectionHeader title={settings.heading} /> : null}
       {settings.layout === "scroll" ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
@@ -134,7 +136,7 @@ function CollectionCard({ card, width, settings }: { card: Card; width: number; 
       }
       style={{ width }}
     >
-      <View style={[styles.picture, { aspectRatio: ratio, backgroundColor: picture ? "#F5F3EF" : colors.brand }]}>
+      <View style={[styles.picture, { aspectRatio: ratio, backgroundColor: picture ? placeholderOn(colors) : colors.brand }]}>
         {picture ? (
           <Image
             source={imageUrl(picture.url, width * 2)}
@@ -162,7 +164,6 @@ function CollectionCard({ card, width, settings }: { card: Card; width: number; 
 }
 
 const styles = StyleSheet.create({
-  section: { paddingTop: space.xxl },
   grid: {
     flexDirection: "row",
     flexWrap: "wrap",

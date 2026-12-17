@@ -11,6 +11,7 @@ import { useAccount } from "./account";
 import { ga4Line, useAnalytics, visitorConsent } from "./analytics";
 import { useSettings } from "./app-settings";
 import { useCountry } from "./country";
+import { useLanguage } from "./language";
 import { usePush } from "./push";
 import {
   CART_BUYER_IDENTITY_MUTATION,
@@ -23,17 +24,26 @@ import {
   type Cart,
   type CartPayload,
 } from "./queries";
-import { storefront } from "./storefront";
+import { inContext, storefront } from "./storefront";
 
 // The cart lives on Shopify; the app only remembers its id (as in Seeaash). Every change
-// writes the returned cart into the query cache, so all screens update at once.
+// writes the returned cart into the query cache, so all screens update at once. Every call
+// carries the shopper's country and language, so the bag's prices, names and checkout follow
+// them (components/language-provider.tsx loads the bag again when the language changes).
 const CART_ID_KEY = "appsy.cartId";
 export const CART_KEY = ["cart"] as const;
 
-async function loadCart(settings: PublishedSettings, country: string): Promise<Cart | null> {
+async function loadCart(
+  settings: PublishedSettings,
+  country: string,
+  language: string | null,
+): Promise<Cart | null> {
   const id = await AsyncStorage.getItem(CART_ID_KEY);
   if (!id) return null;
-  const { cart } = await storefront<{ cart: Cart | null }>(settings.shop, CART_QUERY, { id, country });
+  const { cart } = await storefront<{ cart: Cart | null }>(settings.shop, CART_QUERY, {
+    id,
+    ...inContext(country, language),
+  });
   // Shopify ends a cart after checkout, or after about 10 days without activity.
   if (!cart) await AsyncStorage.removeItem(CART_ID_KEY);
   return cart;
@@ -42,7 +52,8 @@ async function loadCart(settings: PublishedSettings, country: string): Promise<C
 export function useCart() {
   const settings = useSettings();
   const { country } = useCountry();
-  return useQuery({ queryKey: CART_KEY, queryFn: () => loadCart(settings, country) });
+  const { language } = useLanguage();
+  return useQuery({ queryKey: CART_KEY, queryFn: () => loadCart(settings, country, language) });
 }
 
 // Discount codes are case-insensitive.
@@ -65,6 +76,7 @@ function useCartWriter() {
   const { shop } = settings;
   const queryClient = useQueryClient();
   const { country } = useCountry();
+  const { language, languageFor } = useLanguage();
   const { consent } = useAnalytics();
 
   const commit = async (payload: CartPayload) => {
@@ -75,15 +87,15 @@ function useCartWriter() {
     return payload.cart;
   };
 
-  // A new cart for the shopper's country, credited to Appsy's channel (spike S2), and theirs
-  // when they're signed in (`token`). A token Shopify refuses doesn't stop the bag.
+  // A new cart for the shopper's country and language, credited to Appsy's channel (spike S2),
+  // and theirs when they're signed in (`token`). A token Shopify refuses doesn't stop the bag.
   const startCart = async (input: Record<string, unknown>, token: string | null = null) => {
     const create = async (customerAccessToken: string | null) => {
       const { cartCreate } = await storefront<{ cartCreate: CartPayload }>(
         shop,
         CART_CREATE_MUTATION,
         {
-          country,
+          ...inContext(country, language),
           consent: visitorConsent(consent),
           input: {
             ...input,
@@ -109,13 +121,23 @@ function useCartWriter() {
       {
         cartId,
         buyerIdentity: { countryCode: country, ...(token ? { customerAccessToken: token } : {}) },
-        country,
+        ...inContext(country, language),
       },
     );
     return cartBuyerIdentityUpdate;
   };
 
-  return { settings, shop, country, queryClient, commit, startCart, setBuyer };
+  return {
+    settings,
+    shop,
+    country,
+    language,
+    languageFor,
+    queryClient,
+    commit,
+    startCart,
+    setBuyer,
+  };
 }
 
 // The bag when the shopper signs in or out (components/account-provider.tsx). Signing in
@@ -123,7 +145,8 @@ function useCartWriter() {
 // new bag of no one's: Shopify asks apps to clear signed-in bags on sign-out (Checkout Kit's
 // guide, https://shopify.dev/docs/storefronts/mobile/checkout-kit/authenticate-checkouts).
 export function useBagOwner() {
-  const { settings, country, queryClient, commit, startCart, setBuyer } = useCartWriter();
+  const { settings, country, language, queryClient, commit, startCart, setBuyer } =
+    useCartWriter();
 
   const attach = async (token: string) => {
     const cartId = await AsyncStorage.getItem(CART_ID_KEY);
@@ -135,7 +158,7 @@ export function useBagOwner() {
   const detach = async () => {
     const current = await queryClient.query({
       queryKey: CART_KEY,
-      queryFn: () => loadCart(settings, country),
+      queryFn: () => loadCart(settings, country, language),
     });
     await AsyncStorage.removeItem(CART_ID_KEY);
     queryClient.setQueryData(CART_KEY, null);
@@ -153,7 +176,10 @@ export function useBagOwner() {
 }
 
 export function useCartActions() {
-  const { settings, shop, country, queryClient, commit, startCart, setBuyer } = useCartWriter();
+  const writer = useCartWriter();
+  const { settings, shop, country, language, languageFor, queryClient, commit, startCart } = writer;
+  const { setBuyer } = writer;
+  const context = inContext(country, language);
   const start = appCodeStart(settings);
   const { track, trackGa4 } = useAnalytics();
   const { afterAddToBag } = usePush();
@@ -166,7 +192,7 @@ export function useCartActions() {
     storefront<{ cartDiscountCodesUpdate: CartPayload }>(shop, CART_DISCOUNT_CODES_MUTATION, {
       cartId,
       discountCodes,
-      country,
+      ...context,
     }).then(({ cartDiscountCodesUpdate }) => cartDiscountCodesUpdate);
 
   const add = useMutation({
@@ -177,7 +203,7 @@ export function useCartActions() {
         const { cartLinesAdd } = await storefront<{ cartLinesAdd: CartPayload }>(
           shop,
           CART_LINES_ADD_MUTATION,
-          { cartId, lines, country },
+          { cartId, lines, ...context },
         );
         if (cartLinesAdd.cart) return commit(cartLinesAdd);
         // The saved cart has ended (checked out or expired), so start a new one.
@@ -205,14 +231,14 @@ export function useCartActions() {
         const { cartLinesRemove } = await storefront<{ cartLinesRemove: CartPayload }>(
           shop,
           CART_LINES_REMOVE_MUTATION,
-          { cartId, lineIds: [lineId], country },
+          { cartId, lineIds: [lineId], ...context },
         );
         return commit(cartLinesRemove);
       }
       const { cartLinesUpdate } = await storefront<{ cartLinesUpdate: CartPayload }>(
         shop,
         CART_LINES_UPDATE_MUTATION,
-        { cartId, lines: [{ id: lineId, quantity }], country },
+        { cartId, lines: [{ id: lineId, quantity }], ...context },
       );
       return commit(cartLinesUpdate);
     },
@@ -247,7 +273,7 @@ export function useCartActions() {
       );
       let cart = await queryClient.query({
         queryKey: CART_KEY,
-        queryFn: () => loadCart(settings, country),
+        queryFn: () => loadCart(settings, country, language),
       });
       const known: string[] = [];
       for (const wanted of tries) {
@@ -288,7 +314,8 @@ export function useCartActions() {
   });
 
   // After the shopper picks another country: the bag moves there, so its prices, currency
-  // and checkout follow that market. A signed-in shopper's bag stays theirs.
+  // and checkout follow that market, in the shopper's language if the store offers it there.
+  // A signed-in shopper's bag stays theirs.
   const moveToCountry = useMutation({
     mutationFn: async (code: string) => {
       const current = queryClient.getQueryData<Cart | null>(CART_KEY);
@@ -299,7 +326,7 @@ export function useCartActions() {
         }>(shop, CART_BUYER_IDENTITY_MUTATION, {
           cartId: current.id,
           buyerIdentity: { countryCode: code, ...(token ? { customerAccessToken: token } : {}) },
-          country: code,
+          ...inContext(code, languageFor(code)),
         });
         return cartBuyerIdentityUpdate;
       };

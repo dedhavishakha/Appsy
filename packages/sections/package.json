@@ -5,7 +5,8 @@
   "description": "Appsy's page sections: one folder per section, with its settings manifest now and its phone component from Phase 2.",
   "type": "module",
   "exports": {
-    "./manifests": "./src/manifests.ts"
+    "./manifests": "./src/manifests.ts",
+    "./themes": "./src/themes/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p ."

@@ -1,11 +1,13 @@
 import { useState } from "react";
 import {
   FONT_OPTIONS,
-  THEME_PRESETS,
+  STYLE_OPTIONS,
   type AppDesign,
   type ImageValue,
   type ThemePreset,
+  type ThemeStyle,
 } from "@appsy/app-config";
+import { themeOf, withThemeLook } from "@appsy/sections/themes";
 import { ImagePicker, type SettingTools } from "./setting-control";
 
 type Theme = AppDesign["theme"];
@@ -45,6 +47,35 @@ const STYLES: Record<Theme["buttons"]["style"], string> = {
   outline: "Outline",
 };
 
+// The style options (app-config theme.ts), as the editor names them.
+const STYLE_FIELDS: {
+  key: keyof ThemeStyle;
+  label: string;
+  details?: string;
+}[] = [
+  {
+    key: "corners",
+    label: "Corners",
+    details: "Of product pictures and cards.",
+  },
+  { key: "cards", label: "Product cards" },
+  { key: "pictures", label: "Product pictures" },
+  {
+    key: "text",
+    label: "Titles and buttons",
+    details:
+      "Section titles, product names and buttons in capitals, or as you type them.",
+  },
+  { key: "headingSize", label: "Section title size" },
+  { key: "spacing", label: "Space between sections" },
+  { key: "logo", label: "Logo position", details: "In the home page header." },
+  {
+    key: "header",
+    label: "Header colour",
+    details: "The header and the phone's status bar.",
+  },
+];
+
 const LOGO_HEIGHT = { min: 16, max: 64, start: 28 };
 // The widest logo the app accepts, as width over height.
 const MAX_LOGO_RATIO = 20;
@@ -59,32 +90,27 @@ export function ThemeSettings({
   theme,
   errors,
   tools,
-  backLabel,
-  onBack,
+  back,
   onChange,
   onPresetApplied,
 }: {
   theme: Theme;
   errors: Record<string, string>;
   tools: SettingTools;
-  backLabel: string;
-  onBack: () => void;
+  // A back arrow, where Theme settings open in place of something else.
+  back?: { label: string; onBack: () => void };
   onChange: (update: (theme: Theme) => Theme) => void;
   // Lets the editor offer Undo, since a style replaces the colours, fonts and buttons.
   onPresetApplied: (preset: ThemePreset, previous: Theme) => void;
 }) {
-  const inUse = THEME_PRESETS.find((preset) => matches(theme, preset));
-  const base = THEME_PRESETS.find((preset) => preset.id === theme.preset);
+  // The theme's own styles (the Themes tab changes the theme).
+  const definition = themeOf({ theme });
+  const inUse = definition.styles.find((preset) => matches(theme, preset));
+  const base = definition.styles.find((preset) => preset.id === theme.preset);
   const { logo } = theme;
 
   const applyPreset = (preset: ThemePreset) => {
-    onChange((current) => ({
-      ...current,
-      preset: preset.id,
-      colors: { ...preset.colors },
-      fonts: { ...preset.fonts },
-      buttons: { ...preset.buttons },
-    }));
+    onChange((current) => withThemeLook(current, definition, preset));
     onPresetApplied(preset, theme);
   };
 
@@ -114,28 +140,33 @@ export function ThemeSettings({
 
   return (
     <s-stack gap="base">
-      <s-grid gridTemplateColumns="auto 1fr" gap="small" alignItems="center">
-        <s-button
-          variant="tertiary"
-          icon="arrow-left"
-          accessibilityLabel={backLabel}
-          onClick={onBack}
-        />
+      {back ? (
+        <s-grid gridTemplateColumns="auto 1fr" gap="small" alignItems="center">
+          <s-button
+            variant="tertiary"
+            icon="arrow-left"
+            accessibilityLabel={back.label}
+            onClick={back.onBack}
+          />
+          <s-heading>Theme settings</s-heading>
+        </s-grid>
+      ) : (
         <s-heading>Theme settings</s-heading>
-      </s-grid>
+      )}
 
       <s-stack gap="small">
-        <s-heading>Style</s-heading>
+        <s-heading>{`${definition.title} theme styles`}</s-heading>
         <s-text color="subdued">
           {inUse
             ? `Your app uses the ${inUse.title} style.`
             : base
               ? `Your app uses the ${base.title} style, with your changes.`
               : "Your app uses your own style."}{" "}
-          Choosing a style replaces your colours, fonts and buttons.
+          Choosing a style replaces your colours, fonts, buttons and the options
+          under Layout and details. Other themes are in the Themes tab.
         </s-text>
         <s-grid gridTemplateColumns="1fr 1fr 1fr" gap="small">
-          {THEME_PRESETS.map((preset) => (
+          {definition.styles.map((preset) => (
             <s-clickable
               key={preset.id}
               border="base"
@@ -298,6 +329,39 @@ export function ThemeSettings({
           ))}
         </s-select>
       </s-stack>
+
+      <s-divider />
+
+      <s-stack gap="small">
+        <s-heading>Layout and details</s-heading>
+        {STYLE_FIELDS.map((field) => (
+          <s-select
+            key={field.key}
+            label={field.label}
+            details={field.details}
+            value={theme.style[field.key]}
+            error={errors[`style.${field.key}`]}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              if (isKey(STYLE_OPTIONS[field.key], value))
+                onChange((current) => ({
+                  ...current,
+                  style: { ...current.style, [field.key]: value },
+                }));
+            }}
+          >
+            {Object.entries(STYLE_OPTIONS[field.key]).map(([value, label]) => (
+              <s-option key={value} value={value}>
+                {label}
+              </s-option>
+            ))}
+          </s-select>
+        ))}
+        <s-text color="subdued">
+          These need your app&apos;s next update. Until it&apos;s rebuilt on the
+          Publishing page, your app keeps its standard look for them.
+        </s-text>
+      </s-stack>
     </s-stack>
   );
 }
@@ -373,7 +437,7 @@ function FontSelect({
 }
 
 // A style's colours as small circles. Decoration only: its name says which style it is.
-function Swatches({ colors }: { colors: Colors }) {
+export function Swatches({ colors }: { colors: Colors }) {
   return (
     <div aria-hidden="true" style={{ display: "flex", gap: 4 }}>
       {[colors.brand, colors.accent, colors.text, colors.background].map(
