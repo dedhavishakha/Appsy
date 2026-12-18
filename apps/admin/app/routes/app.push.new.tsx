@@ -32,6 +32,7 @@ import {
   LinkPicker,
 } from "../components/setting-control";
 import { usePickImage } from "../components/use-pick-image";
+import { FooterHelp } from "../components/footer-help";
 
 // A new push notification (models/push.server.ts): its words, picture and link, who gets it
 // and when, with a test to the merchant's own phone first. Appsy's server sends it straight
@@ -445,6 +446,7 @@ export default function NewPushNotification() {
           </s-grid>
         </s-stack>
       </s-section>
+      <FooterHelp />
     </s-page>
   );
 }

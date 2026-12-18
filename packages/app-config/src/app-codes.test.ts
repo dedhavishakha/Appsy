@@ -8,6 +8,8 @@ import {
   createDefaultDesign,
   savedCodeStart,
   switchAppCodes,
+  UNUSABLE_CODE_WARNINGS,
+  unusableCodeWarning,
   withCodeStart,
   withoutCodeStart,
 } from "./index";
@@ -57,5 +59,29 @@ describe("app-only discount codes", () => {
     const feature = { enabled: true, settings: { start: "0" } };
     const broken = { ...design, features: { ...design.features, [APP_CODES_FEATURE]: feature } };
     expect(appCodeStart(broken)).toBeNull();
+  });
+});
+
+describe("discount codes Shopify won't apply", () => {
+  it("find the warnings that mean a code doesn't apply whatever is in the bag", () => {
+    expect(unusableCodeWarning([{ code: "DISCOUNT_NOT_FOUND" }])).toBe("DISCOUNT_NOT_FOUND");
+    expect(
+      unusableCodeWarning([
+        { code: "DISCOUNT_NO_ENTITLED_LINE_ITEMS" },
+        { code: "DISCOUNT_CURRENTLY_INACTIVE" },
+      ]),
+    ).toBe("DISCOUNT_CURRENTLY_INACTIVE");
+  });
+
+  it("leave out warnings that depend on the bag or the shopper", () => {
+    expect(unusableCodeWarning([{ code: "DISCOUNT_PURCHASE_NOT_IN_RANGE" }])).toBeNull();
+    expect(unusableCodeWarning([{ code: "DISCOUNT_ELIGIBLE_CUSTOMER_MISSING" }])).toBeNull();
+    expect(unusableCodeWarning([{ code: "MERCHANDISE_OUT_OF_STOCK" }])).toBeNull();
+    expect(unusableCodeWarning([{ code: "toString" }])).toBeNull();
+    expect(unusableCodeWarning(undefined)).toBeNull();
+  });
+
+  it("have a message for each", () => {
+    for (const message of Object.values(UNUSABLE_CODE_WARNINGS)) expect(message).not.toBe("");
   });
 });

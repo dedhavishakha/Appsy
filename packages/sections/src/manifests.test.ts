@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCatalog, settingsForm } from "@appsy/app-config";
+import { RETIRED_BLOCKS, RETIRED_SECTIONS, createCatalog, settingsForm } from "@appsy/app-config";
 import { BLOCK_MANIFESTS } from "@appsy/blocks/manifests";
 import { SECTION_MANIFESTS } from "./manifests";
 
@@ -8,6 +8,11 @@ const ALL_MANIFESTS = [...SECTION_MANIFESTS, ...BLOCK_MANIFESTS];
 describe("section manifests", () => {
   it("form a valid catalog with the blocks", () => {
     expect(() => createCatalog(ALL_MANIFESTS)).not.toThrow();
+  });
+
+  it("don't bring back retired sections or blocks", () => {
+    for (const manifest of SECTION_MANIFESTS) expect(RETIRED_SECTIONS).not.toContain(manifest.id);
+    for (const manifest of BLOCK_MANIFESTS) expect(RETIRED_BLOCKS).not.toContain(manifest.id);
   });
 
   it("give every setting an editor input and label", () => {

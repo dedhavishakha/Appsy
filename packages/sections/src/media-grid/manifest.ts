@@ -12,10 +12,10 @@ export const mediaGrid = defineManifest({
   plans: "all",
   acceptsBlocks: ["tile"],
   defaultBlocks: [
-    { type: "tile", settings: { heading: "New arrivals" } },
-    { type: "tile", settings: { heading: "Best sellers" } },
-    { type: "tile", settings: { heading: "Gift ideas" } },
-    { type: "tile", settings: { heading: "Sale" } },
+    { type: "tile", settings: { heading: "Tile heading" } },
+    { type: "tile", settings: { heading: "Tile heading" } },
+    { type: "tile", settings: { heading: "Tile heading" } },
+    { type: "tile", settings: { heading: "Tile heading" } },
   ],
   settings: z.object({
     heading: input.text("Heading", { max: 60 }),

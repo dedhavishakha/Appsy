@@ -15,7 +15,6 @@ import { productPrice } from "./product-price/manifest";
 import { productTitle } from "./product-title/manifest";
 import { separator } from "./separator/manifest";
 import { slide } from "./slide/manifest";
-import { testimonial } from "./testimonial/manifest";
 import { text } from "./text/manifest";
 import { tile } from "./tile/manifest";
 import { variantPicker } from "./variant-picker/manifest";
@@ -45,7 +44,6 @@ export {
   productTitle,
   separator,
   slide,
-  testimonial,
   text,
   tile,
   variantPicker,
@@ -68,7 +66,6 @@ export const BLOCK_MANIFESTS: PackageManifest[] = [
   iconText,
   card,
   tile,
-  testimonial,
   collection,
   menuLink,
   whatsappChat,

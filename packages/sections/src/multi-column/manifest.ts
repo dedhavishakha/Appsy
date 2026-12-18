@@ -13,7 +13,7 @@ export const multiColumn = defineManifest({
   acceptsBlocks: ["column"],
   defaultBlocks: [
     { type: "column", settings: { heading: "Our story", text: "Share what makes your brand special." } },
-    { type: "column", settings: { heading: "Made with care", text: "Tell customers how your products are made." } },
+    { type: "column", settings: { heading: "How it is made", text: "Tell customers how your products are made." } },
     { type: "column", settings: { heading: "Here to help", text: "Let customers know how to reach you." } },
   ],
   settings: z.object({

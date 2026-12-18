@@ -6,6 +6,7 @@ import { authenticate } from "../shopify.server";
 import { ensureShopSetup } from "../models/shop.server";
 import { listVersions, liveKey } from "../models/design.server";
 import { publicUrl } from "../models/storage.server";
+import { FooterHelp } from "../components/footer-help";
 
 // App design, like Shopify's Themes page: which version of the design the app has, and the
 // button that opens the editor.
@@ -71,6 +72,7 @@ export default function AppDesign() {
           )}
         </s-stack>
       </s-section>
+      <FooterHelp />
     </s-page>
   );
 }

@@ -78,8 +78,10 @@ export function useMoney() {
     format: (money: Money | null | undefined) => {
       if (!money) return "";
       const shown = convert(money);
-      // Converted prices are estimates: whole units for currencies Seeaash shows that way.
-      return formatMoney(shown, shown !== money && WHOLE_CURRENCIES.includes(shown.currencyCode));
+      if (shown === money) return formatMoney(money, false);
+      // Converted prices are estimates, so they say so (≈): checkout charges the market's own
+      // price, as the bag explains. Whole units for currencies Seeaash shows that way.
+      return `≈ ${formatMoney(shown, WHOLE_CURRENCIES.includes(shown.currencyCode))}`;
     },
   };
 }

@@ -139,7 +139,8 @@ export type StorePlan = {
 };
 
 // The store's plan when Appsy opens (routes/app.tsx): saved for up to 5 minutes, or asked
-// now; `fresh` asks now (after Shopify's plan page). A plan change reaches the phones.
+// now; `fresh` asks now (after Shopify's plan page). A plan change reaches the phones; if
+// that fails, the new plan isn't saved yet, so the next page load asks and tries again.
 // Throws when Shopify can't say and there's no plan to fall back on.
 export async function currentPlan(
   admin: AdminApiContext,
@@ -168,15 +169,31 @@ export async function currentPlan(
     console.error(`Plan check for ${shop.shopDomain}:`, error);
     return { access: saved, trialEndsAt, endsAt };
   }
-  await savePlan(shop.id, subscription);
   if (subscription && subscription.plan !== saved) {
-    await applyPlan(
-      admin,
-      { ...shop, plan: subscription.plan },
-      accessBefore(shop),
-      process.env.SHOPIFY_APP_URL ?? "",
-    );
+    try {
+      await applyPlan(
+        admin,
+        { ...shop, plan: subscription.plan },
+        accessBefore(shop),
+        process.env.SHOPIFY_APP_URL ?? "",
+      );
+    } catch (error) {
+      console.error(`Plan change for ${shop.shopDomain}:`, error);
+      // The saved plan no longer counts as checked, so the next page load asks Shopify again
+      // and retries, instead of showing the old plan for up to 5 minutes.
+      await db.shop
+        .update({ where: { id: shop.id }, data: { planCheckedAt: null } })
+        .catch((saveError) =>
+          console.error(`Plan recheck for ${shop.shopDomain}:`, saveError),
+        );
+      return {
+        access: subscription.plan,
+        trialEndsAt: subscription.trialEndsAt?.toISOString() ?? null,
+        endsAt: subscription.endsAt?.toISOString() ?? null,
+      };
+    }
   }
+  await savePlan(shop.id, subscription);
   return {
     access: subscription?.plan ?? null,
     trialEndsAt: subscription?.trialEndsAt?.toISOString() ?? null,
@@ -224,7 +241,8 @@ export async function planPageHref(admin: AdminApiContext) {
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Every installed store with a plan, asked about one by one: a downgrade, a cancellation or a
-// frozen store reaches its phones even if the merchant doesn't open Appsy.
+// frozen store reaches its phones even if the merchant doesn't open Appsy. The new plan is
+// saved once its phones have it, so a failure is tried again.
 async function checkAllPlans() {
   if (!billingOn()) return;
   const shops = await db.shop.findMany({
@@ -236,16 +254,17 @@ async function checkAllPlans() {
     await pause(PAUSE_MS);
     try {
       const subscription = await activeSubscription(shop.shopGid);
+      if (subscription && subscription.plan !== shop.plan) {
+        const { admin } = await unauthenticated.admin(shop.shopDomain);
+        const setup = { ...shop, appProject: shop.appProject };
+        await applyPlan(
+          admin,
+          { ...setup, plan: subscription.plan },
+          accessBefore(shop),
+          process.env.SHOPIFY_APP_URL ?? "",
+        );
+      }
       await savePlan(shop.id, subscription);
-      if (!subscription || subscription.plan === shop.plan) continue;
-      const { admin } = await unauthenticated.admin(shop.shopDomain);
-      const setup = { ...shop, appProject: shop.appProject };
-      await applyPlan(
-        admin,
-        { ...setup, plan: subscription.plan },
-        accessBefore(shop),
-        process.env.SHOPIFY_APP_URL ?? "",
-      );
     } catch (error) {
       console.error(`Daily plan check for ${shop.shopDomain}:`, error);
     }
@@ -269,6 +288,14 @@ export function savedStorePlan(shop: ShopSetup): StorePlan {
 declare global {
   // eslint-disable-next-line no-var
   var appsyPlanCheckTimer: NodeJS.Timeout | undefined;
+}
+
+// Without the Partner API details, every store gets everything (plan-access.server.ts):
+// said loudly in production, where that would be a mistake.
+if (process.env.NODE_ENV === "production" && !billingOn()) {
+  console.error(
+    "Billing is off: SHOPIFY_PARTNER_ORG_ID, SHOPIFY_PARTNER_API_ACCESS_TOKEN and SHOPIFY_APP_GID must all be set, or every store gets every feature.",
+  );
 }
 
 if (!globalThis.appsyPlanCheckTimer) {

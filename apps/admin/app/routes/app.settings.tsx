@@ -6,6 +6,7 @@ import { authenticate } from "../shopify.server";
 import { planDate, usePlansHref } from "../components/plan-note";
 import { savedStorePlan } from "../models/plans.server";
 import { ensureShopSetup } from "../models/shop.server";
+import { FooterHelp, SUPPORT_EMAIL } from "../components/footer-help";
 
 // Settings: the store's Appsy plan, how to reach Scopegen, and Appsy's own terms and
 // privacy. The switches for what the merchant's app does are on the Functionality page.
@@ -18,23 +19,24 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   // set up there's no plan to show.
   const plan = access && access !== "unlimited" ? planOf(access) : null;
   // Where merchants get help: Advanced stores have a dedicated contact for support and setup
-  // help, others the support email (set on Appsy's server).
+  // help, others Scopegen's support address, the one every Appsy page and the listing give.
   const dedicated =
     plan && hasPerk(plan.handle, "dedicatedSupport")
       ? (process.env.APPSY_DEDICATED_SUPPORT ?? null)
       : null;
   return {
+    // The price isn't repeated here: Shopify's plan page shows it, from the Partner Dashboard.
     plan: plan && {
       name: plan.name,
-      monthlyUsd: plan.monthlyUsd,
       trialEndsAt,
       endsAt,
     },
     support: dedicated
       ? { contact: dedicated, dedicated: true }
-      : process.env.APPSY_SUPPORT_EMAIL
-        ? { contact: process.env.APPSY_SUPPORT_EMAIL, dedicated: false }
-        : null,
+      : {
+          contact: SUPPORT_EMAIL,
+          dedicated: false,
+        },
   };
 };
 
@@ -48,8 +50,8 @@ export default function Settings() {
         <s-section heading="Your plan">
           <s-stack gap="small">
             <s-paragraph>
-              <s-text type="strong">{plan.name}</s-text>, {plan.monthlyUsd} USD
-              a month, billed by Shopify.
+              <s-text type="strong">{plan.name}</s-text> plan, billed by
+              Shopify. Shopify&apos;s plan page shows its price.
             </s-paragraph>
             {plan.endsAt ? (
               <s-paragraph>
@@ -74,7 +76,7 @@ export default function Settings() {
         </s-section>
       )}
 
-      {support && (
+      {support.contact && (
         <s-section heading="Support">
           <s-paragraph>
             {support.dedicated
@@ -108,6 +110,7 @@ export default function Settings() {
           </s-link>
         </s-stack>
       </s-section>
+      <FooterHelp />
     </s-page>
   );
 }

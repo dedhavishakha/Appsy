@@ -40,6 +40,7 @@ import {
   saveAppId,
   saveAscAppId,
 } from "../models/store-accounts.server";
+import { FooterHelp } from "../components/footer-help";
 
 // Publishing: the app's name, icon and splash screen (components/app-identity.tsx), the
 // App ID and store accounts Appsy builds and uploads with (components/store-accounts.tsx),
@@ -286,7 +287,7 @@ const WAIT_TIMES = [
   },
   {
     step: "Apple App Review",
-    wait: "At least 50% of submissions in less than 24 hours, and 90% in less than 48 hours",
+    wait: "Typically at least 50% of submissions in less than 24 hours, and 90% in less than 48 hours",
     source: "Apple",
     href: "https://developer.apple.com/distribute/app-review/",
   },
@@ -509,11 +510,14 @@ export default function Publishing() {
 
       <s-section heading="Keeping your app up to date">
         <s-paragraph>
-          Apple and Google raise their technical requirements every year. Appsy
-          rebuilds your app to meet them and uploads the update, and you submit
-          it for review in each console.
+          Apple and Google raise their technical requirements from time to time.
+          When Appsy changes to meet them, Home tells you that your app needs a
+          new build. Build it on this page: Appsy uploads it, and you submit it
+          for review in each console. Apple and Google decide whether to accept
+          each app and update.
         </s-paragraph>
       </s-section>
+      <FooterHelp />
     </s-page>
   );
 }

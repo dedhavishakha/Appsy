@@ -4,6 +4,7 @@ import {
   buildPublishedSettings,
   createDefaultDesign,
   FONT_OPTIONS,
+  hasRetired,
   migrateDesign,
   publishedSettingsSchema,
   THEME_PRESETS,
@@ -242,5 +243,26 @@ describe("migrateDesign", () => {
   it("refuses versions it doesn't know", () => {
     expect(() => migrateDesign({}, 0)).toThrow();
     expect(() => migrateDesign({}, 2)).toThrow();
+  });
+
+  it("drops retired sections and blocks from saved designs", () => {
+    const design = createDefaultDesign({ defaultCountry: "US" });
+    const testimonial = { id: "t1", type: "testimonial", settings: { author: "Ann" } };
+    design.pages.home.sections = [
+      { id: "a", type: "rich-text", settings: {}, blocks: [] },
+      { id: "b", type: "testimonials", settings: {}, blocks: [testimonial] },
+      { id: "c", type: "multi-column", settings: {}, blocks: [testimonial] },
+    ];
+    const migrated = migrateDesign(design, 1) as typeof design;
+    expect(migrated.pages.home.sections).toEqual([
+      { id: "a", type: "rich-text", settings: {}, blocks: [] },
+      { id: "c", type: "multi-column", settings: {}, blocks: [] },
+    ]);
+    expect(migrated.pages.product).toBe(design.pages.product);
+    // The saved design itself stays as it was.
+    expect(design.pages.home.sections).toHaveLength(3);
+    expect(hasRetired(design)).toBe(true);
+    expect(hasRetired(migrated)).toBe(false);
+    expect(hasRetired(createDefaultDesign({ defaultCountry: "US" }))).toBe(false);
   });
 });

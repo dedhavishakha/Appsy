@@ -43,16 +43,13 @@ describe("GA4 events", () => {
     expect(item).toEqual([expect.not.objectContaining({ item_variant: expect.anything() })]);
   });
 
-  it("add up value as price times quantity, in cents", () => {
-    const event = ga4BeginCheckout(
-      "USD",
-      [
-        { ...tee, price: 10.1, quantity: 3 },
-        { ...tee, productId: "gid://shopify/Product/102", price: 0.2, quantity: 1 },
-      ],
-      "POTLI",
-    );
-    expect(event.params).toMatchObject({ currency: "USD", value: 30.5, coupon: "POTLI" });
+  it("add up value as price times quantity, in cents, with no discount code", () => {
+    const event = ga4BeginCheckout("USD", [
+      { ...tee, price: 10.1, quantity: 3 },
+      { ...tee, productId: "gid://shopify/Product/102", price: 0.2, quantity: 1 },
+    ]);
+    expect(event.params).toMatchObject({ currency: "USD", value: 30.5 });
+    expect(event.params).not.toHaveProperty("coupon");
   });
 
   it("name a list by its collection", () => {
@@ -60,7 +57,7 @@ describe("GA4 events", () => {
     expect(event.params).toMatchObject({ item_list_id: "7", item_list_name: "Shirts" });
   });
 
-  it("use Shopify's order number as the purchase's transaction id", () => {
+  it("use Shopify's order ID as the purchase's transaction id", () => {
     const event = ga4Purchase({
       orderId: "gid://shopify/Order/5551",
       currency: "INR",

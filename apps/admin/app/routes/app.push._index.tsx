@@ -27,6 +27,7 @@ import {
   type CampaignRow,
   type CampaignStatus,
 } from "../models/push.server";
+import { FooterHelp } from "../components/footer-help";
 
 // Push notifications: the automatic notifications (templates and the merchant's own, with a
 // switch each; models/push-automations.server.ts, edited on app.push.automations.$id.tsx),
@@ -233,6 +234,7 @@ export default function PushNotificationsPage() {
           )}
         </s-stack>
       </s-section>
+      <FooterHelp />
     </s-page>
   );
 }

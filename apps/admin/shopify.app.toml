@@ -12,6 +12,9 @@ name = "Appsy"
 # read_products: the editor's product and collection pickers, and the names it shows for them.
 # read_product_listings + read_publications: sales channel connection and Appsy's publication (spike S1).
 # unauthenticated_*: delegated to Appsy's Storefront token, which merchant apps use (docs/05, section 1).
+# Only the ones phones use (App Store requirement 3.2): unauthenticated_read_product_inventory and
+# unauthenticated_read_selling_plans were removed on 2026-12-18; nothing reads stock levels or
+# selling plans (stock shows from availableForSale, which product listings cover).
 # read_files: pictures merchants choose in the editor come from the store's own Shopify Files
 # (Appsy reads a file's address and status; it never uploads, so no write_files).
 # read_online_store_navigation: the editor lists the store's menus for the app's side menu; phones
@@ -24,7 +27,7 @@ name = "Appsy"
 # refuses it in this file ("These scopes are invalid", tried on the development store 2026-10-16).
 # write_resource_feedbacks: the "publish your design" step on the merchant's admin home
 # (shopResourceFeedbackCreate, App Store requirement 5.7.3; added 2026-10-27).
-scopes = "read_products,read_product_listings,read_publications,read_files,read_online_store_navigation,unauthenticated_read_product_listings,unauthenticated_read_product_inventory,unauthenticated_read_product_tags,unauthenticated_read_metaobjects,unauthenticated_read_content,unauthenticated_read_checkouts,unauthenticated_write_checkouts,unauthenticated_read_selling_plans,write_resource_feedbacks"
+scopes = "read_products,read_product_listings,read_publications,read_files,read_online_store_navigation,unauthenticated_read_product_listings,unauthenticated_read_product_tags,unauthenticated_read_metaobjects,unauthenticated_read_content,unauthenticated_read_checkouts,unauthenticated_write_checkouts,write_resource_feedbacks"
 # Optional: stores grant these later, only if they use the feature, and can decline them
 # (https://shopify.dev/docs/apps/build/authentication-authorization/app-installation/manage-access-scopes).
 # read_discounts: the list of app-only discount codes on the Functionality page (added 2026-10-28).

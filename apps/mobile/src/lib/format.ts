@@ -30,8 +30,14 @@ export function formatMoney(money: Money, whole = false): string {
   return `${currencyCode} ${amount.toFixed(whole ? 0 : 2)}`;
 }
 
+// Only prices in the same currency are compared, so a sale is never made up from two
+// currencies.
 export function isDiscounted(price: Money, compareAt: Money | null | undefined) {
-  return !!compareAt && Number(compareAt.amount) > Number(price.amount);
+  return (
+    !!compareAt &&
+    compareAt.currencyCode === price.currencyCode &&
+    Number(compareAt.amount) > Number(price.amount)
+  );
 }
 
 // A resized Shopify CDN image URL; Shopify serves the size on the fly.

@@ -11,6 +11,7 @@ import { authenticate } from "../shopify.server";
 import { ensureShopSetup } from "../models/shop.server";
 import { RANGE_DAYS, type RangeDays } from "../models/analytics-range";
 import { hasOrdersAccess, loadReport } from "../models/analytics.server";
+import { FooterHelp } from "../components/footer-help";
 
 // Analytics (docs/03, section J): how shoppers use the merchant's app, from the events it
 // sends once they allow usage data, and the orders placed in it, read from Shopify.
@@ -38,14 +39,8 @@ export default function Analytics() {
   const report = useLoaderData<typeof loader>();
   const navigate = useNavigate();
   const { current, previous, sales, previousSales } = report;
-  const conversion =
-    sales.available && current.sessions > 0
-      ? (sales.orders / current.sessions) * 100
-      : null;
-  const previousConversion =
-    previousSales.available && previous.sessions > 0
-      ? (previousSales.orders / previous.sessions) * 100
-      : null;
+  // No orders-per-session rate: orders count every shopper, sessions only those who allowed
+  // usage data, so a rate could pass 100%.
   const nothingYet = current.devices === 0 && previous.devices === 0;
 
   return (
@@ -145,21 +140,20 @@ export default function Analytics() {
                   ? percentChange(sales.amount, previousSales.amount)
                   : null,
               },
-              {
-                label: "Orders per session",
-                value: conversion === null ? "—" : `${conversion.toFixed(1)}%`,
-                change:
-                  conversion !== null && previousConversion
-                    ? percentChange(conversion, previousConversion)
-                    : null,
-              },
             ]}
           />
-        ) : (
-          <s-banner tone="info" heading="Orders and sales appear later">
+        ) : sales.reason === "error" ? (
+          <s-banner tone="warning" heading="Orders and sales couldn't be read">
             <s-paragraph>
-              Appsy reads only the orders placed in your app. Shopify allows
-              this when it reviews Appsy, so these numbers appear then.
+              Shopify didn&apos;t answer just now. Reload the page to try again.
+            </s-paragraph>
+          </s-banner>
+        ) : (
+          <s-banner tone="info" heading="Orders and sales aren't available yet">
+            <s-paragraph>
+              Appsy reads only the orders placed in your app, with a permission
+              Shopify gives sales channels during its review. These numbers show
+              once your store has that permission.
             </s-paragraph>
           </s-banner>
         )}
@@ -206,6 +200,7 @@ export default function Analytics() {
           includes names, emails or what shoppers type.
         </s-paragraph>
       </s-stack>
+      <FooterHelp />
     </s-page>
   );
 }

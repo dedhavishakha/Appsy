@@ -23,7 +23,6 @@ import {
   richText,
   scrollingContent,
   spacer,
-  testimonials,
   textWithIcons,
 } from "@appsy/sections/manifests";
 import { AnnouncementBar } from "./announcement-bar";
@@ -47,7 +46,6 @@ import { RelatedProducts } from "./related-products";
 import { RichText } from "./rich-text";
 import { ScrollingContent } from "./scrolling-content";
 import { Spacer } from "./spacer";
-import { Testimonials } from "./testimonials";
 import { TextWithIcons } from "./text-with-icons";
 
 type SectionProps<Settings> = { settings: Settings; blocks: BlockInstance[] };
@@ -79,7 +77,6 @@ const SECTIONS: Record<string, SectionEntry> = {
   [imageWithText.id]: section(imageWithText, ImageWithText),
   [multiColumn.id]: section(multiColumn, MultiColumn),
   [textWithIcons.id]: section(textWithIcons, TextWithIcons),
-  [testimonials.id]: section(testimonials, Testimonials),
   [scrollingContent.id]: section(scrollingContent, ScrollingContent),
   [mediaGrid.id]: section(mediaGrid, MediaGrid),
   [featuredProduct.id]: section(featuredProduct, FeaturedProduct),

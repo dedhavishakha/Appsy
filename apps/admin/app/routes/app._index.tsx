@@ -26,6 +26,7 @@ import {
   reportSetup,
 } from "../models/channel.server";
 import { loadStatus } from "../models/design.server";
+import { FooterHelp } from "../components/footer-help";
 
 // Appsy's home: the account and publishing sections that Shopify requires of sales
 // channel apps (App Store requirements 5.7.x; docs/01, Phase 1).
@@ -104,9 +105,10 @@ export default function Home() {
   const errors = fetcher.state === "idle" ? (fetcher.data?.errors ?? []) : [];
   const connected = channel !== null;
   const count = channel?.productsCount;
+  // Null when Shopify didn't give the count, which isn't shown as 0.
   const countText = count
     ? `${count.count.toLocaleString("en")}${count.precision === "AT_LEAST" ? "+" : ""}`
-    : "0";
+    : null;
 
   useEffect(() => {
     if (
@@ -317,7 +319,10 @@ export default function Home() {
                 : {
                     label: "Sales",
                     value: "—",
-                    note: "Appears after Shopify reviews Appsy",
+                    note:
+                      week.sales.reason === "error"
+                        ? "Couldn't be read just now"
+                        : "Needs Shopify's order permission",
                   },
             ]}
           />
@@ -346,10 +351,17 @@ export default function Home() {
               <s-section>
                 <s-stack gap="base">
                   <s-paragraph>
-                    <s-text type="strong">{countText}</s-text>{" "}
-                    {count?.count === 1 ? "product is" : "products are"}{" "}
-                    available in your app. Appsy shows every product you make
-                    available here, so there are no publishing errors to fix.
+                    {countText === null ? (
+                      "Appsy couldn't read how many products are available in your app just now."
+                    ) : (
+                      <>
+                        <s-text type="strong">{countText}</s-text>{" "}
+                        {count?.count === 1 ? "product is" : "products are"}{" "}
+                        available in your app.
+                      </>
+                    )}{" "}
+                    Appsy doesn&apos;t reject products, so it reports no
+                    publishing errors.
                   </s-paragraph>
                   <s-link href="shopify://admin/products">
                     Manage products
@@ -390,6 +402,7 @@ export default function Home() {
           </s-grid>
         </s-query-container>
       )}
+      <FooterHelp />
     </s-page>
   );
 }

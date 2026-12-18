@@ -102,22 +102,20 @@ export const ga4AddToWishlist = (currency: string, item: Ga4ItemInput): Ga4Event
   params: withItems(currency, [item]),
 });
 
-export const ga4BeginCheckout = (
-  currency: string,
-  items: Ga4ItemInput[],
-  coupon?: string,
-): Ga4Event => ({
+// Discount codes (Google's `coupon`) aren't sent: the store's privacy policy says usage data
+// has nothing shoppers type (privacy.ts).
+export const ga4BeginCheckout = (currency: string, items: Ga4ItemInput[]): Ga4Event => ({
   name: "begin_checkout",
-  params: withItems(currency, items, coupon ? { coupon } : {}),
+  params: withItems(currency, items),
 });
 
 // From Shopify's checkout (Checkout Kit). Google: `transaction_id` "helps you avoid
-// getting duplicate events for a purchase", so it's Shopify's order id.
+// getting duplicate events for a purchase", so it's Shopify's order id. No discount code, as
+// for begin_checkout.
 export function ga4Purchase(order: {
   orderId: string;
   currency: string;
   items: Ga4ItemInput[];
-  coupon?: string;
   tax?: number;
   shipping?: number;
 }): Ga4Event {
@@ -125,7 +123,6 @@ export function ga4Purchase(order: {
     name: "purchase",
     params: withItems(order.currency, order.items, {
       transaction_id: shopifyNumber(order.orderId),
-      ...(order.coupon ? { coupon: order.coupon } : {}),
       ...(order.tax !== undefined ? { tax: money(order.tax) } : {}),
       ...(order.shipping !== undefined ? { shipping: money(order.shipping) } : {}),
     }),

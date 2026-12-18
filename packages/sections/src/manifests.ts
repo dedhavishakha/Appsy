@@ -20,7 +20,6 @@ import { relatedProducts } from "./related-products/manifest";
 import { richText } from "./rich-text/manifest";
 import { scrollingContent } from "./scrolling-content/manifest";
 import { spacer } from "./spacer/manifest";
-import { testimonials } from "./testimonials/manifest";
 import { textWithIcons } from "./text-with-icons/manifest";
 
 export {
@@ -45,7 +44,6 @@ export {
   richText,
   scrollingContent,
   spacer,
-  testimonials,
   textWithIcons,
 };
 
@@ -63,7 +61,6 @@ export const SECTION_MANIFESTS: PackageManifest[] = [
   textWithIcons,
   mediaGrid,
   scrollingContent,
-  testimonials,
   countdown,
   offer,
   announcementBar,

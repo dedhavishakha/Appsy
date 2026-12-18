@@ -98,8 +98,9 @@ export function PrivacyForms({
         <s-paragraph color="subdued">
           Google asks for its forms before your app can go beyond internal
           testing, and Apple for its App Privacy answers before your app is on
-          the App Store. The answers come from what Appsy&apos;s app does, so
-          you can use them as they are.
+          the App Store. The answers come from what Appsy&apos;s app does with
+          the features you turned on. You submit them, so check them against
+          your app and anything else your store adds before you do.
         </s-paragraph>
 
         <s-heading>1. Your privacy policy link</s-heading>

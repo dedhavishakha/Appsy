@@ -25,6 +25,7 @@ import {
   STARTING_TABLE,
 } from "../components/size-chart-table";
 import { usePickImage } from "../components/use-pick-image";
+import { FooterHelp } from "../components/footer-help";
 
 // One size chart, from the Functionality page: its name, table, picture, "How to measure"
 // note and size guide page. Saved to the store's Shopify (models/size-charts.server.ts)
@@ -273,6 +274,7 @@ export default function SizeChartEditor() {
           <s-text color="subdued">You have unsaved changes.</s-text>
         )}
       </s-stack>
+      <FooterHelp />
     </s-page>
   );
 }

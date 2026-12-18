@@ -83,6 +83,7 @@ import {
   type FirebaseConnection,
   type FirebaseIosConnection,
 } from "../models/google-analytics.server";
+import { FooterHelp } from "../components/footer-help";
 import {
   cancelScheduled,
   connectApnsKey,
@@ -529,7 +530,7 @@ export default function Functionality() {
         <SettingSwitch
           setting="appCodes"
           label="App-only discount codes"
-          details="Discount codes that work in your app, but not on your website."
+          details="Discount codes you share for your app don't work on your website."
           checked={codeStart !== null}
           upgrade={upgrades.appCodes}
         >
@@ -660,6 +661,7 @@ export default function Functionality() {
           </s-paragraph>
         </SettingSwitch>
       </s-section>
+      <FooterHelp />
     </s-page>
   );
 }
@@ -1949,7 +1951,7 @@ function ShopperAccounts({
         <s-list-item>
           Allow Appsy to erase shoppers&apos; data. Apple and Google require
           apps with sign-in to let shoppers delete their accounts: your app asks
-          Shopify to erase the shopper&apos;s data, which Shopify does 10 days
+          Shopify to erase the shopper&apos;s data, which Shopify does 5 days
           later.
         </s-list-item>
       </s-ordered-list>

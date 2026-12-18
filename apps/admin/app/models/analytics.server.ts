@@ -35,7 +35,8 @@ export type Sales =
       currency: string;
       capped: boolean;
     }
-  | { available: false };
+  // "access": Shopify hasn't granted read_only_own_orders yet; "error": reading them failed.
+  | { available: false; reason: "access" | "error" };
 
 export type Report = {
   days: RangeDays;
@@ -225,9 +226,9 @@ type OrderList =
       list: { createdAt: string; amount: number }[];
       capped: boolean;
     }
-  | { available: false };
+  | { available: false; reason: "access" | "error" };
 
-const NO_ORDERS: OrderList = { available: false };
+const NO_ORDERS: OrderList = { available: false, reason: "access" };
 
 // Whether Shopify has granted the app read_only_own_orders: the scopes the store granted,
 // read the way the editor checks its own.
@@ -241,7 +242,7 @@ export async function hasOrdersAccess(scopes: {
 }
 
 // Only the orders Appsy's channel created: that's all read_only_own_orders shows. If the
-// request fails anyway, the dashboard says orders appear later instead of failing.
+// request fails anyway, the dashboard says the orders couldn't be read instead of failing.
 async function loadOrders(
   admin: AdminApiContext,
   from: Date,
@@ -258,7 +259,7 @@ async function loadOrders(
       const body = (await response.json()) as OrdersPage;
       if (body.errors || !body.data) {
         console.error("App orders:", JSON.stringify(body.errors));
-        return { available: false };
+        return { available: false, reason: "error" };
       }
       // Amounts are in the shop's currency (shopMoney).
       for (const order of body.data.orders.nodes) {
@@ -272,12 +273,12 @@ async function loadOrders(
     return { available: true, list, capped: true };
   } catch (error) {
     console.error("App orders:", error);
-    return { available: false };
+    return { available: false, reason: "error" };
   }
 }
 
 function summarize(orders: OrderList, currency: string): Sales {
-  if (!orders.available) return { available: false };
+  if (!orders.available) return { available: false, reason: orders.reason };
   return {
     available: true,
     orders: orders.list.length,

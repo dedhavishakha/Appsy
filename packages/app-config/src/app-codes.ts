@@ -41,6 +41,31 @@ export function withCodeStart(code: string, start: string): string {
   return start + SEPARATOR + withoutCodeStart(code, start);
 }
 
+// Shopify's cart warnings (Storefront API CartWarningCode,
+// https://shopify.dev/docs/api/storefront/latest/enums/CartWarningCode) that mean a discount
+// code doesn't apply now, whatever is in the bag, with how the app tells shoppers. Shopify's
+// other discount warnings depend on the bag or on who the shopper is, so the code can still
+// apply later. Appsy's publish check (admin design.server.ts) counts only the first three, as
+// its cart has no shopper.
+export const UNUSABLE_CODE_WARNINGS: Readonly<Record<string, string>> = {
+  DISCOUNT_NOT_FOUND: "isn't a valid discount code",
+  DISCOUNT_CURRENTLY_INACTIVE: "isn't active right now",
+  DISCOUNT_USAGE_LIMIT_REACHED: "has reached its usage limit",
+  DISCOUNT_CUSTOMER_USAGE_LIMIT_REACHED: "has reached its usage limit for your account",
+  DISCOUNT_CUSTOMER_NOT_ELIGIBLE: "isn't available to you",
+  DISCOUNT_CODE_NOT_HONOURED: "can't be used",
+};
+
+// The first warning Shopify gave that means a code doesn't apply now, if any.
+export function unusableCodeWarning(
+  warnings: readonly { code: string }[] | null | undefined,
+): string | null {
+  const found = warnings?.find((warning) =>
+    Object.prototype.hasOwnProperty.call(UNUSABLE_CODE_WARNINGS, warning.code),
+  );
+  return found?.code ?? null;
+}
+
 // Switches app-only codes on or off (Appsy's Functionality page), keeping the store's start.
 export function switchAppCodes(design: AppDesign, on: boolean, start: string): AppDesign {
   return {

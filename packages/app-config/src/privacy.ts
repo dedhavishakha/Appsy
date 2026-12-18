@@ -56,14 +56,15 @@ export type PrivacyOptions = {
 // What the Google Analytics SDK collects by default, from Google's guidance for Google Play
 // (https://support.google.com/analytics/answer/11582702): an app-instance ID, the advertising
 // ID (which Appsy's apps turn off), a coarse location from the phone's masked IP address,
-// and screen views and sessions.
+// and screen views and sessions. Appsy's events add the products, and for a purchase
+// Shopify's order ID, tax and shipping (ga4.ts); never discount codes.
 const GOOGLE_ANALYTICS_PARAGRAPH = [
   "Google Analytics. If you allow usage data, the app also sends it to Google Analytics, run",
-  "by Google, with the names and prices of the products involved and an ID Google Analytics",
-  "creates for the app on your phone. Google Analytics also records app opens and sessions,",
-  "and works out a rough location, such as your city, from your phone's IP address. Turning",
-  "usage data off stops this; what was already sent is kept as set in our Google Analytics",
-  "account.",
+  "by Google, with the names and prices of the products involved, the order ID, tax and",
+  "shipping when you buy, and an ID Google Analytics creates for the app on your phone. Google",
+  "Analytics also records app opens and sessions, and works out a rough location, such as your",
+  "city, from your phone's IP address. Turning usage data off stops this; what was already sent",
+  "is kept as set in our Google Analytics account.",
 ];
 
 // What push notifications add (push.ts, push-automations.ts): the phone's notification

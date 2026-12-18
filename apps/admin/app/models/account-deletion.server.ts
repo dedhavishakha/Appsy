@@ -15,7 +15,7 @@ import { getStoreKeys } from "./vault.server";
 // accounts.ts). Appsy learns who the shopper is from Shopify, with the shopper's own Customer
 // Account API token, then asks Shopify to erase the customer (customerRequestDataErasure,
 // which needs the store's optional scope write_customer_data_erasure). Shopify sends the
-// customers/redact webhook "10 days after the deletion request" to apps that have access to
+// customers/redact webhook "5 days after the deletion request" to apps that have access to
 // the store's customer or order data
 // (https://shopify.dev/docs/apps/build/compliance/privacy-law-compliance); when it comes,
 // Appsy tells the phone that asked, if it has notifications on. Requests are kept

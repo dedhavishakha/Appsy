@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { AdminApiContext } from "@shopify/shopify-app-react-router/server";
 import {
+  appCodeStart,
   appDesignSchema,
   buildPublishedSettings,
   createCatalog,
@@ -8,13 +9,18 @@ import {
   defaultPageSections,
   designForPlan,
   hasPerk,
+  hasRetired,
   migrateDesign,
   PAGE_NAMES,
   publishedSettingsSchema,
+  RETIRED_BLOCKS,
+  RETIRED_SECTIONS,
   SCHEMA_VERSION,
   sectionPages,
   settingsForm,
   validateDesign,
+  withCodeStart,
+  withoutCodeStart,
   type AppDesign,
   type AppIdentity,
   type AppLinks,
@@ -30,7 +36,7 @@ import { BLOCK_MANIFESTS } from "@appsy/blocks/manifests";
 import { FEATURE_MANIFESTS } from "@appsy/features/manifests";
 import { SECTION_MANIFESTS } from "@appsy/sections/manifests";
 import db from "../db.server";
-import { apiVersion } from "../shopify.server";
+import { apiVersion, unauthenticated } from "../shopify.server";
 import { loadChannel, reportSetup } from "./channel.server";
 import { planAccessOf } from "./plan-access.server";
 import type { ShopSetup } from "./shop.server";
@@ -244,7 +250,9 @@ export async function saveDraft(
   input: unknown,
   createdBy: string | null,
 ): Promise<{ issues: DesignIssue[] }> {
-  const check = validateDesign(input, catalog);
+  // The editor sends the current schema; sections and blocks Appsy no longer offers
+  // (migrations.ts) are dropped, so an editor opened before they were retired still saves.
+  const check = validateDesign(migrateDesign(input, SCHEMA_VERSION), catalog);
   if (!check.success) return { issues: check.issues };
   const json = check.design as Prisma.InputJsonValue;
 
@@ -446,6 +454,8 @@ export async function publishDraft(
     catalog,
   );
   if (!check.success) return { issues: check.issues };
+  const offerIssues = await offerCodeIssues(shop, check.design);
+  if (offerIssues.length > 0) return { issues: offerIssues };
 
   const written = await writeLiveFile(
     admin,
@@ -478,6 +488,98 @@ export async function publishDraft(
     number: draft.number,
     liveUrl: publicUrl(appUrl, liveKey(appProjectId)),
   };
+}
+
+// A cart that holds only the code, the way phones add one (Storefront API cartCreate).
+const OFFER_CODE_CHECK_MUTATION = `#graphql
+  mutation AppsyOfferCodeCheck($code: String!) {
+    cartCreate(input: { discountCodes: [$code] }) {
+      warnings {
+        code
+      }
+    }
+  }`;
+
+// The warnings that stop a publish: the store has no such code, it isn't active now, or it
+// has reached its usage limit (Storefront API CartWarningCode). The check's cart has no
+// shopper, so warnings about who the shopper is don't count here; phones still tell shoppers
+// about those when they add the code (app-config app-codes.ts).
+const OFFER_CODE_BLOCKERS = [
+  "DISCOUNT_NOT_FOUND",
+  "DISCOUNT_CURRENTLY_INACTIVE",
+  "DISCOUNT_USAGE_LIMIT_REACHED",
+];
+
+// The first of those warnings Shopify gives for a code, or null. If Shopify can't be reached,
+// null too: publishing goes ahead, and phones still tell shoppers what Shopify says when they
+// add the code.
+async function offerCodeWarning(shop: ShopSetup, token: string, code: string) {
+  try {
+    const { cartCreate } = await storefrontQuery<{
+      cartCreate: { warnings: { code: string }[] } | null;
+    }>(shop.shopDomain, token, OFFER_CODE_CHECK_MUTATION, { code });
+    const blocker = cartCreate?.warnings.find((warning) =>
+      OFFER_CODE_BLOCKERS.includes(warning.code),
+    );
+    return blocker?.code ?? null;
+  } catch (error) {
+    console.error(`Checking an Offer code for ${shop.shopDomain}:`, error);
+    return null;
+  }
+}
+
+function offerCodeProblem(code: string, warning: string) {
+  switch (warning) {
+    case "DISCOUNT_NOT_FOUND":
+      return `The code “${code}” isn't a discount in your store. Create it in Shopify's Discounts page, or check its spelling.`;
+    case "DISCOUNT_CURRENTLY_INACTIVE":
+      return `The code “${code}” isn't active in Shopify right now. Check its dates in Shopify's Discounts page.`;
+    case "DISCOUNT_USAGE_LIMIT_REACHED":
+      return `The code “${code}” has reached its usage limit in Shopify.`;
+    default:
+      return `Shopify says the code “${code}” can't be used right now.`;
+  }
+}
+
+// Offer sections show a discount code. Before publishing, Shopify is asked about each one,
+// so an app doesn't go live showing a code its store doesn't have, isn't active or is used
+// up (App Store requirement 1.1.4, use only factual information). A code can still end
+// later; phones then tell shoppers what Shopify says. With app-only codes on, the code with
+// the store's code start counts too, as on phones (apps/mobile src/lib/cart.ts).
+async function offerCodeIssues(
+  shop: ShopSetup,
+  design: AppDesign,
+): Promise<DesignIssue[]> {
+  const token = shop.storefrontToken;
+  if (!token) return [];
+  const start = appCodeStart(design);
+  const issues: DesignIssue[] = [];
+  for (const page of PAGE_NAMES) {
+    for (const [index, section] of design.pages[page].sections.entries()) {
+      if (section.type !== "offer" || section.hidden) continue;
+      const code = String(section.settings.code ?? "").trim();
+      if (!code) continue;
+      const tries = start
+        ? [withCodeStart(code, start), withoutCodeStart(code, start)]
+        : [code];
+      const warnings: string[] = [];
+      for (const entry of tries) {
+        const warning = await offerCodeWarning(shop, token, entry);
+        if (!warning) break;
+        warnings.push(warning);
+      }
+      if (warnings.length < tries.length) continue;
+      issues.push({
+        path: ["pages", page, "sections", index, "settings", "code"],
+        message: offerCodeProblem(
+          withoutCodeStart(code, start),
+          warnings.find((warning) => warning !== "DISCOUNT_NOT_FOUND") ??
+            "DISCOUNT_NOT_FOUND",
+        ),
+      });
+    }
+  }
+  return issues;
 }
 
 // An app-wide setting from Appsy's Functionality page, which takes effect at once (Polaris:
@@ -716,4 +818,138 @@ async function writeLiveFile(
     });
   }
   return { file, key };
+}
+
+// --- Retired sections and blocks ------------------------------------------------------
+
+// Stores checked since Appsy started, and stores being published again right now.
+const retiredChecked = new Set<string>();
+const republishing = new Set<string>();
+
+// A design published before a section or block was retired (app-config migrations.ts) keeps
+// it in its public file, and phones built before then still show it. It's published again
+// without it, as a Functionality switch would (applySetting), the first time Appsy opens for
+// the store after starting (routes/app.tsx) and once for every store soon after Appsy starts
+// (below). Testimonials were retired on 2026-12-18 for App Store requirement 1.1.4. On a
+// plan without iPhone apps, iPhones held on a version that has one move to the new version.
+// Never throws: a failure is logged and tried again next time.
+export async function republishRetired(
+  admin: AdminApiContext,
+  shop: ShopSetup,
+  appUrl: string,
+): Promise<void> {
+  const appProjectId = shop.appProject.id;
+  if (retiredChecked.has(appProjectId) || republishing.has(appProjectId))
+    return;
+  republishing.add(appProjectId);
+  try {
+    const [live, project] = await Promise.all([
+      db.configVersion.findFirst({
+        where: { appProjectId, status: "published" },
+        select: { json: true },
+      }),
+      db.appProject.findUnique({
+        where: { id: appProjectId },
+        select: { iosHeldVersion: true },
+      }),
+    ]);
+    const heldNumber = project?.iosHeldVersion ?? null;
+    const held =
+      heldNumber === null
+        ? null
+        : await db.configVersion.findFirst({
+            where: { appProjectId, number: heldNumber },
+            select: { json: true },
+          });
+    const heldRetired = held !== null && hasRetired(held.json);
+    if (!live || (!hasRetired(live.json) && !heldRetired)) {
+      retiredChecked.add(appProjectId);
+      return;
+    }
+    if (heldRetired) {
+      await db.appProject.update({
+        where: { id: appProjectId },
+        data: { iosHeldVersion: null },
+      });
+    }
+    const { issues } = await applySetting(
+      admin,
+      shop,
+      appUrl,
+      (design) => design,
+      null,
+    );
+    if (issues.length > 0) {
+      console.error(
+        `Publishing ${shop.shopDomain} again without retired sections:`,
+        issues.map((issue) => issue.message).join("; "),
+      );
+      return;
+    }
+    retiredChecked.add(appProjectId);
+  } catch (error) {
+    console.error(
+      `Publishing ${shop.shopDomain} again without retired sections:`,
+      error,
+    );
+  } finally {
+    republishing.delete(appProjectId);
+  }
+}
+
+// Every installed store whose live design, or the one its iPhones are held on, has a retired
+// section or block, with the store's offline token, one by one.
+async function republishAllRetired() {
+  const patterns = [...RETIRED_SECTIONS, ...RETIRED_BLOCKS].map(
+    (type) => `%${JSON.stringify(type)}%`,
+  );
+  if (patterns.length === 0) return;
+  const rows = await db.$queryRaw<{ appProjectId: string }[]>`
+    SELECT DISTINCT v."appProjectId"
+    FROM "ConfigVersion" v
+    JOIN "AppProject" p ON p."id" = v."appProjectId"
+    JOIN "Shop" s ON s."id" = p."shopId"
+    WHERE s."uninstalledAt" IS NULL
+      AND (v."status" = 'published' OR v."number" = p."iosHeldVersion")
+      AND v."json"::text LIKE ANY(${patterns})`;
+  for (const { appProjectId } of rows) {
+    const project = await db.appProject.findUnique({
+      where: { id: appProjectId },
+      include: { shop: true },
+    });
+    if (!project) continue;
+    try {
+      const { admin } = await unauthenticated.admin(project.shop.shopDomain);
+      await republishRetired(
+        admin,
+        { ...project.shop, appProject: project },
+        process.env.SHOPIFY_APP_URL ?? "",
+      );
+    } catch (error) {
+      console.error(
+        `Publishing ${project.shop.shopDomain} again without retired sections:`,
+        error,
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var appsyRetiredSweep: NodeJS.Timeout | undefined;
+}
+
+if (!globalThis.appsyRetiredSweep) {
+  globalThis.appsyRetiredSweep = setTimeout(
+    () =>
+      void republishAllRetired().catch((error) =>
+        console.error(
+          "Publishing designs again without retired sections:",
+          error,
+        ),
+      ),
+    2 * 60_000,
+  );
+  globalThis.appsyRetiredSweep.unref();
 }

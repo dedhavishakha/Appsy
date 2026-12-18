@@ -1,5 +1,6 @@
 import * as WebBrowser from "expo-web-browser";
 import { Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { GA4_FEATURE } from "@appsy/app-config";
 import { Text } from "@/components/text";
 import { useAnalytics } from "@/lib/analytics";
 import { gutter, space, useSettings } from "@/lib/app-settings";
@@ -15,6 +16,8 @@ export default function PrivacyScreen() {
   const { consent, setConsent } = useAnalytics();
   const push = usePush();
   const name = settings.app?.name ?? "this store";
+  // Turning usage data off deletes what Appsy has; Google Analytics keeps what it was sent.
+  const ga4 = settings.features[GA4_FEATURE]?.enabled === true;
 
   return (
     <ScrollView
@@ -25,9 +28,12 @@ export default function PrivacyScreen() {
         <View style={styles.words}>
           <Text style={[styles.label, { color: colors.text }]}>Share usage data</Text>
           <Text style={[styles.note, { color: colors.text }]}>
-            Anonymous data about how you use the app, like which products you view and add to
-            your bag, helps {name} improve it. It's never linked to your name or email. Turning
-            it off also deletes the usage data this phone has sent.
+            Data about how you use the app, like which products you view and add to your bag,
+            helps {name} improve it. It doesn't include your name or email.{" "}
+            {ga4
+              ? "Turning it off stops it and deletes what this phone sent to the app. " +
+                "What Google Analytics already has stays there."
+              : "Turning it off also deletes the usage data this phone has sent."}
           </Text>
         </View>
         <Switch
@@ -42,9 +48,9 @@ export default function PrivacyScreen() {
           <View style={styles.words}>
             <Text style={[styles.label, { color: colors.text }]}>Notifications</Text>
             <Text style={[styles.note, { color: colors.text }]}>
-              Offers and news from {name}, and reminders about items left in your bag. Turning
-              them off also deletes this phone&apos;s notification address from {name}&apos;s
-              records.
+              Offers and news from {name}, and reminders about items in your bag or on your
+              wishlist. Turning them off also deletes this phone&apos;s notification address,
+              and what it shared about your bag and wishlist, from {name}&apos;s records.
             </Text>
             {push.testCode && (
               <Text style={[styles.note, { color: colors.text }]}>

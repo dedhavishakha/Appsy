@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   appCodeStart,
   ga4AddToCart,
+  UNUSABLE_CODE_WARNINGS,
+  unusableCodeWarning,
   withCodeStart,
   withoutCodeStart,
   type PublishedSettings,
@@ -220,7 +222,9 @@ export function useCartActions() {
 
   // Sets the bag's codes to the ones already there, apart from `tries`, plus `wanted` (null
   // takes them off). Without a bag, or once it has ended, it starts one holding `wanted`.
-  // `missing`: Shopify has no such code.
+  // `unusable`: Shopify's warning that `wanted` doesn't apply now, whatever is in the bag (no
+  // such code, ended, used up). Only when `wanted` is the bag's one code: with other codes
+  // there, a warning could be about one of them, so it's null.
   const putCode = async (cart: Cart | null, tries: string[], wanted: string | null) => {
     const others = (cart?.discountCodes ?? [])
       .map((entry) => entry.code)
@@ -229,15 +233,17 @@ export function useCartActions() {
     const payload = updated?.cart
       ? updated
       : await startCart({ discountCodes: wanted ? [wanted] : [] }, await account.accessToken());
-    const missing = payload.warnings?.some((warning) => warning.code === "DISCOUNT_NOT_FOUND") ?? false;
-    return { cart: await commit(payload), missing };
+    const alone = payload !== updated || others.length === 0;
+    const unusable = alone ? unusableCodeWarning(payload.warnings) : null;
+    return { cart: await commit(payload), unusable };
   };
 
   // Adds a discount code to the bag, keeping the codes already there. Shopify says whether
   // the bag qualifies. With app-only codes on, the app tries the code with the store's code
   // start first, then as typed. From the bag's code box, a code that doesn't apply is taken
   // back off with a message; an Offer section keeps it (`keep`), so it applies once the bag
-  // qualifies. A code Shopify doesn't know is never kept.
+  // qualifies. When Shopify says a code won't apply whatever is in the bag (unknown, ended or
+  // used up), it isn't kept, and the shopper is told why.
   const applyCode = useMutation({
     mutationFn: async ({ code, keep = false }: { code: string; keep?: boolean }) => {
       const typed = code.trim();
@@ -250,17 +256,19 @@ export function useCartActions() {
         queryFn: () => loadCart(settings, country),
       });
       const known: string[] = [];
+      let reason: string | null = null;
       for (const wanted of tries) {
         const result = await putCode(cart, tries, wanted);
         cart = result.cart;
         if (cart.discountCodes.some((entry) => sameCode(entry.code, wanted) && entry.applicable)) {
           return { cart, applicable: true };
         }
-        if (!result.missing) known.push(wanted);
+        if (!result.unusable) known.push(wanted);
+        else if (result.unusable !== "DISCOUNT_NOT_FOUND") reason ??= result.unusable;
       }
       if (!cart) throw new Error("Your bag couldn't be updated.");
 
-      // None applies yet. An Offer keeps the one Shopify knows, the app-only code first.
+      // None applies yet. An Offer keeps one Shopify can still apply, the app-only code first.
       const kept = keep ? known[0] : undefined;
       if (kept && kept === tries[tries.length - 1]) return { cart, applicable: false };
       cart = (await putCode(cart, tries, kept ?? null)).cart;
@@ -268,8 +276,8 @@ export function useCartActions() {
       const shown = withoutCodeStart(typed, start);
       throw new Error(
         known.length > 0
-          ? `“${shown}” can't be used with what's in your bag.`
-          : `“${shown}” isn't a valid discount code.`,
+          ? `“${shown}” doesn't apply to your bag right now, so it wasn't added.`
+          : `“${shown}” ${UNUSABLE_CODE_WARNINGS[reason ?? "DISCOUNT_NOT_FOUND"]}.`,
       );
     },
   });

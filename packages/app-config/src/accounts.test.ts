@@ -62,7 +62,7 @@ describe("shopper accounts", () => {
 
   it("say when Shopify erases an account, and take only an install ID with the request", () => {
     expect(erasedBy(new Date("2026-11-02T10:00:00Z")).toISOString()).toBe(
-      "2026-11-12T10:00:00.000Z",
+      "2026-11-07T10:00:00.000Z",
     );
     expect(accountDeletionInput.safeParse({}).success).toBe(true);
     expect(accountDeletionInput.safeParse({ installId: CLIENT_ID }).success).toBe(true);

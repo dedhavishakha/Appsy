@@ -258,19 +258,26 @@ export function AnalyticsProvider({ children }: { children: ReactNode }) {
     <AnalyticsContext.Provider value={value}>
       {children}
       {loaded && endpoint && consent === "unknown" && (
-        <ConsentPrompt name={settings.app?.name ?? "this store"} onAnswer={setConsent} />
+        <ConsentPrompt
+          name={settings.app?.name ?? "this store"}
+          ga4={ga4}
+          onAnswer={setConsent}
+        />
       )}
     </AnalyticsContext.Provider>
   );
 }
 
 // The question the first time the app opens. Both answers are one tap, and either can be
-// changed later in Privacy choices.
+// changed later in Privacy choices. Usage data has no name or email, but isn't called
+// anonymous: Google Analytics purchases carry Shopify's order ID (app-config ga4.ts).
 function ConsentPrompt({
   name,
+  ga4,
   onAnswer,
 }: {
   name: string;
+  ga4: boolean;
   onAnswer: (allowed: boolean) => void;
 }) {
   const { colors } = useSettings().theme;
@@ -282,9 +289,9 @@ function ConsentPrompt({
             Help {name} improve this app
           </Text>
           <Text style={[styles.body, { color: colors.text }]}>
-            Share anonymous usage data, like which products you view and add to your bag. It's
-            never linked to your name or email. You can change this any time in Privacy
-            choices, in the menu.
+            Share usage data, like which products you view and add to your bag
+            {ga4 ? ", with the app and with Google Analytics" : ""}. It doesn't include
+            your name or email. You can change this any time in Privacy choices, in the menu.
           </Text>
           <Button title="Allow" onPress={() => onAnswer(true)} />
           <Button title="Not now" variant="secondary" onPress={() => onAnswer(false)} />

@@ -16,7 +16,7 @@ export const meta: MetaFunction = () => [{ title: "Appsy privacy policy" }];
 
 export default function Privacy() {
   return (
-    <LegalDocument title="Appsy privacy policy" updated="4 November 2026">
+    <LegalDocument title="Appsy privacy policy" updated="18 December 2026">
       <h2>1. Who we are</h2>
       <p>
         Appsy is made by Scopegen India Pvt Ltd, of Bhutani Alphathum, Sector
@@ -123,14 +123,23 @@ export default function Privacy() {
           exchange rates directly from ExchangeRate-API, which sees the
           phone&apos;s IP address, as with any web request.
         </li>
+        <li>
+          If the store turns on Google Analytics, the app sends usage events,
+          only after the shopper allows usage data, to the store&apos;s own
+          Google Analytics through the store&apos;s own Firebase project. A
+          purchase event includes Shopify&apos;s order ID, tax and shipping.
+          Discount codes aren&apos;t sent. Appsy doesn&apos;t receive this data:
+          Google handles it for the store.
+        </li>
       </ul>
 
       <h2>4. How we use data</h2>
       <p>
         Only to run Appsy: to show the editor, publish designs, build apps, show
         analytics to the store, keep Appsy secure and answer support requests.
-        We don&apos;t sell data or use it for advertising, and we share it only
-        with the service providers below or when the law requires it.
+        We don&apos;t sell data, use it for advertising or use it to train
+        artificial intelligence models, and we share it only with the service
+        providers below or when the law requires it.
       </p>
 
       <h2>5. Service providers</h2>

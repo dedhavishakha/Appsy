@@ -38,6 +38,7 @@ import { loadPushKeys, pushPictureUrl } from "../models/push.server";
 import { SaveBar } from "../components/save-bar";
 import { ImagePicker } from "../components/setting-control";
 import { usePickImage } from "../components/use-pick-image";
+import { FooterHelp } from "../components/footer-help";
 
 // One automatic notification (models/push-automations.server.ts), Appsy's template or the
 // merchant's own ("new" makes one): when it sends, its words with the product's and app's
@@ -283,8 +284,8 @@ export default function AutomationPage() {
     setDraft(saved);
     setFormKey((key) => key + 1);
   };
-  // How the notification reads, with a stand-in for the product's name.
-  const names = { product: "Black cotton T-shirt", store: appName };
+  // How the notification reads, with a stand-in for the product's name, labelled as one.
+  const names = { product: "Example product", store: appName };
 
   return (
     <s-page heading={automation?.name ?? "New automatic notification"}>
@@ -466,6 +467,10 @@ export default function AutomationPage() {
             )}
           </s-stack>
         </s-box>
+        <s-paragraph color="subdued">
+          Each notification shows the real product from the shopper&apos;s bag
+          or wishlist.
+        </s-paragraph>
       </s-section>
 
       <s-stack direction="inline" gap="small" alignItems="center">
@@ -567,6 +572,7 @@ export default function AutomationPage() {
           </s-modal>
         </s-section>
       )}
+      <FooterHelp />
     </s-page>
   );
 }

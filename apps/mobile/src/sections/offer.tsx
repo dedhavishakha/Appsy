@@ -40,7 +40,7 @@ export function Offer({ settings }: { settings: Settings }) {
           setMessage(
             applicable
               ? "Added to your bag. The discount shows there and at checkout."
-              : "Added to your bag. It applies once your bag qualifies.",
+              : "Added to your bag. It applies once your order meets the offer's terms.",
           ),
         onError: (error) => setMessage(error.message),
       },

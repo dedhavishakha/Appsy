@@ -11,7 +11,7 @@ export const announcementBar = defineManifest({
   minRuntime: "1.0.0",
   plans: "all",
   settings: z.object({
-    text: input.text("Text", { max: 120, default: "Free shipping on all orders" }),
+    text: input.text("Text", { max: 120, default: "Welcome to our store" }),
     background: input.color("Background colour", "#1F2937"),
     textColor: input.color("Text colour", "#FFFFFF"),
     scrolling: input.checkbox("Scroll the text", false),

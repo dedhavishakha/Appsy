@@ -11,7 +11,10 @@ export const meta: MetaFunction = () => [
 
 export default function Terms() {
   return (
-    <LegalDocument title="Appsy terms and conditions" updated="4 November 2026">
+    <LegalDocument
+      title="Appsy terms and conditions"
+      updated="18 December 2026"
+    >
       <h2>1. About these terms</h2>
       <p>
         These terms are an agreement between you, the Shopify merchant who
@@ -72,6 +75,12 @@ export default function Terms() {
           Shopify&apos;s rules.
         </li>
         <li>
+          Everything your app shows and every notification you send must be
+          true, including offers, discount codes, announcements and countdowns.
+          Don&apos;t show reviews, ratings or testimonials unless they come from
+          real customers.
+        </li>
+        <li>
           You allow Scopegen to use your content only to run Appsy for you: to
           show it in the editor, publish it to your app and build your app.
         </li>
@@ -88,6 +97,16 @@ export default function Terms() {
           Appsy reads what it needs through Shopify&apos;s APIs.
         </li>
         <li>Your app collects usage data only after a shopper allows it.</li>
+        <li>
+          When a shopper allows notifications in your app, you authorize Appsy
+          to send them, on your behalf, the notifications you create or switch
+          on in Appsy. Appsy sends them only to shoppers who allowed them, and
+          stops when a shopper turns them off.
+        </li>
+        <li>
+          Scopegen doesn&apos;t use your store&apos;s data to train artificial
+          intelligence models.
+        </li>
         <li>
           When you uninstall Appsy, Shopify asks us to erase your store&apos;s
           data 48 hours later, and we do.

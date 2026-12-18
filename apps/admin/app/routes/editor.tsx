@@ -47,15 +47,26 @@ import {
   type PreviewItem,
   type SectionType,
 } from "../models/design.server";
+import { planAccessOf } from "../models/plan-access.server";
+import { planPageUrl } from "../models/plans.server";
 import { previewBuilt } from "../models/preview.server";
+import { FooterHelp } from "../components/footer-help";
 
 // The full-screen editor, opened in Shopify's App window from Home and App design
 // (components/editor-window.tsx). Like Shopify's theme editor: pick a page, arrange its
 // sections and blocks on the left, change their settings, and watch the phone on the right.
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { admin, session, scopes } = await authenticate.admin(request);
+  const { admin, session, scopes, redirect } =
+    await authenticate.admin(request);
   const setup = await ensureShopSetup(admin, session.shop);
+  // As on every other Appsy page (routes/app.tsx, which asks Shopify), a store without an
+  // active plan chooses one on Shopify's plan page first.
+  if (!planAccessOf(setup)) {
+    return redirect(await planPageUrl(admin, session.shop), {
+      target: "_top",
+    });
+  }
   const shop = await ensureStorefrontToken(admin, setup).catch((error) => {
     console.error(`Storefront token for ${session.shop}:`, error);
     return setup;
@@ -1045,6 +1056,7 @@ function Editor() {
           </div>
         </div>
       </s-stack>
+      <FooterHelp />
     </s-page>
   );
 }

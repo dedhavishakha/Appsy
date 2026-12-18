@@ -71,10 +71,12 @@ export function shopNumber(shopGid: string): string | null {
 // Deleting an account, from the Account tab (Apple 5.1.1(v)): the app sends the shopper's
 // token to Appsy (links.accountDeletion), which asks Shopify to erase the customer
 // (customerRequestDataErasure). Shopify erases personal data such as name and address, and
-// keeps what was sold and when; the store has 10 days to cancel a request, and Shopify tells
-// apps 10 days after it (Shopify Help Center, "Processing customer data requests";
+// keeps what was sold and when. Since 2026-11-10, Shopify processes a request 5 days after
+// it's made, the store can cancel it within those 5 days, and Shopify tells apps then
+// (shopify.dev changelog "Customer data erasure requests updated from 10 days to 5"; Shopify
+// Help Center, "Processing customer data requests";
 // https://shopify.dev/docs/apps/build/compliance/privacy-law-compliance).
-export const ERASE_AFTER_DAYS = 10;
+export const ERASE_AFTER_DAYS = 5;
 
 // What the app sends with the request: its install ID for notifications, when the shopper has
 // them on, so Appsy can tell this phone once Shopify says the account is erased.

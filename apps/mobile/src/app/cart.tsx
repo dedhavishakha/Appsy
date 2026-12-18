@@ -49,9 +49,7 @@ export default function CartScreen() {
     track("checkout_started", { items: cart.totalQuantity });
     const currency = cart.cost.totalAmount.currencyCode;
     const items = cart.lines.nodes.map(ga4Line);
-    const code = cart.discountCodes.find((entry) => entry.applicable)?.code;
-    const coupon = code ? withoutCodeStart(code, codeStart) : undefined;
-    trackGa4(ga4BeginCheckout(currency, items, coupon));
+    trackGa4(ga4BeginCheckout(currency, items));
     setOpening(true);
     try {
       await openCheckout(await forCheckout(cart), (order) => {
@@ -62,7 +60,6 @@ export default function CartScreen() {
             orderId: order.id,
             currency,
             items,
-            coupon,
             tax: order.tax,
             shipping: order.shipping,
           }),
@@ -138,7 +135,7 @@ export default function CartScreen() {
         {money.converts(charged.currencyCode) && (
           <Text style={[styles.note, { color: colors.text }]}>
             Prices are converted for display. At checkout you pay {formatMoney(charged)} in{" "}
-            {charged.currencyCode}; your bank converts it.
+            {charged.currencyCode}; your bank or payment provider handles any conversion.
           </Text>
         )}
         <Button title="Checkout" loading={opening} onPress={checkout} style={styles.checkout} />
@@ -232,7 +229,7 @@ function DiscountCodes({ cart }: { cart: Cart }) {
           <Ionicons name="pricetag-outline" size={14} color={colors.text} />
           <Text style={[styles.appliedText, { color: colors.text }]}>
             {withoutCodeStart(entry.code, codeStart)}
-            {entry.applicable ? "" : " · applies once your bag qualifies"}
+            {entry.applicable ? "" : " · doesn't apply to your bag right now"}
           </Text>
           <Pressable
             accessibilityRole="button"

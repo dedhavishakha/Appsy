@@ -13,7 +13,7 @@ export const countdown = defineManifest({
   settings: z.object({
     endsAt: input.datetime("Ends on"),
     style: input.select("Style", { block: "Block", bar: "Slim bar" }, "block"),
-    heading: input.text("Heading", { max: 60, default: "Sale ends in" }),
+    heading: input.text("Heading", { max: 60, default: "Ends in" }),
     text: input.textarea("Text", { max: 200 }),
     buttonLabel: input.text("Button text", { max: 30 }),
     link: input.link("Link"),

@@ -28,7 +28,10 @@ export function ProductCard({
   const price = product.priceRange.minVariantPrice;
   const compareAt = product.compareAtPriceRange.minVariantPrice;
   const variesInPrice = price.amount !== product.priceRange.maxVariantPrice.amount;
-  const onSale = isDiscounted(price, compareAt);
+  // The lowest price and the lowest crossed-out price can come from different variants, so a
+  // card shows a sale only when every variant costs the same. The product page shows each
+  // variant's own (blocks/product-blocks.tsx).
+  const onSale = !variesInPrice && isDiscounted(price, compareAt);
 
   return (
     // The heart sits beside the card's link, not inside it, so screen readers reach both.
